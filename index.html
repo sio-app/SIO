@@ -68,15 +68,31 @@
                 const chave = "orcamentos_sistema__" + uid;
                 let local = [];
                 try { local = JSON.parse(localStorage.getItem(chave)) || []; } catch (e) { local = []; }
-                const ids = new Set(local.map(o => o.id));
+                const posicao = new Map(local.map((o, i) => [o.id, i]));
+                const paraEnviar = [];
                 snap.forEach(d => {
                     const o = d.data();
-                    if (o && o.id !== undefined && !ids.has(o.id)) {
+                    if (!o || o.id === undefined) return;
+                    if (!posicao.has(o.id)) {
                         local.push(o);
+                        return;
+                    }
+                    const i = posicao.get(o.id);
+                    const tNuvem = Number(o.atualizadoEm) || 0;
+                    const tLocal = Number(local[i].atualizadoEm) || 0;
+                    if (tNuvem > tLocal) {
+                        // A nuvem tem uma versão mais nova (alterada em outro aparelho): usa a da nuvem
+                        local[i] = o;
+                    } else if (tLocal > tNuvem) {
+                        // Este aparelho tem uma versão mais nova que a nuvem (envio anterior falhou): reenvia
+                        paraEnviar.push(local[i]);
                     }
                 });
                 local.sort((a, b) => (a.id || 0) - (b.id || 0));
                 localStorage.setItem(chave, JSON.stringify(local));
+                await Promise.all(paraEnviar.map(o =>
+                    setDoc(doc(db, "oficinas", uid, "orcamentos", String(o.id)), o).catch(err => console.error("Erro ao reenviar orçamento:", err))
+                ));
             } catch (e) {
                 console.error("Erro ao carregar dados da nuvem:", e);
             }
@@ -1795,29 +1811,6 @@
         .rs-item b { font-size: 14px; color: #0f172a; }
         .rs-horas { font-size: 11px; font-weight: 600; color: #64748b; }
 
-        /* Perfil Hora Técnica: peças em cascata escondidas atrás do botão "Peças em Cascata" */
-        .cascata-toggle { display: none; }
-        body.perfil-seguradora .cascata-toggle {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            width: 100%;
-            margin-top: 8px;
-            padding: 10px 12px;
-            border: 1px solid #e2e8f0;
-            border-radius: 12px;
-            background: #f8fafc;
-            color: var(--primary-color);
-            font-size: 13px;
-            font-weight: 700;
-            font-family: inherit;
-            cursor: pointer;
-            -webkit-tap-highlight-color: transparent;
-        }
-        .cascata-toggle svg { width: 18px; height: 18px; flex: none; transition: transform .15s; }
-        .cascata-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
-        body.perfil-seguradora #orcamentoForm #tabelaPecas tbody tr.cascata-oculta { display: none !important; }
-
         /* Perfil Mecânica: sem a operação Pintura */
         body.perfil-mecanica .checkboxes-row-mobile .checkbox-item-mobile:nth-child(3) { display: none !important; }
         .nav-btn .nav-ico { font-size: 24px; line-height: 1; }
@@ -2387,6 +2380,14 @@
         </div>
 
         <div class="sio-card">
+            <div class="sio-card-title">Senha do Faturamento</div>
+            <p id="lblStatusSenhaFat" style="margin: 0 0 10px 0; font-size: 13px; color: #64748b;"></p>
+            <button type="button" id="btnSenhaFatDefinir" class="sio-btn sio-btn-soft" onclick="abrirSenhaFat('definir')">Definir senha</button>
+            <button type="button" id="btnSenhaFatAlterar" class="sio-btn sio-btn-soft" style="display: none;" onclick="abrirSenhaFat('alterar')">Alterar senha</button>
+            <button type="button" id="btnSenhaFatRemover" class="sio-btn sio-btn-danger" style="display: none; margin-top: 10px;" onclick="abrirSenhaFat('remover')">Remover senha</button>
+        </div>
+
+        <div class="sio-card">
             <div class="sio-card-title">Logotipo</div>
             <input type="file" id="cfgLogoFile" accept="image/*">
             <button type="button" id="btnExcluirLogo" class="sio-btn sio-btn-danger" style="display: none; margin-top: 10px;" onclick="excluirLogoOficina()">🗑️ Excluir logotipo</button>
@@ -2397,6 +2398,39 @@
         <button type="button" id="btnMaoDeObraConfig" class="sio-btn sio-btn-soft" style="margin-bottom: 10px;" onclick="abrirMaoDeObra()">Mão de obra</button>
         <button type="button" class="sio-btn sio-btn-primary" onclick="salvarConfigOficina()">Salvar Configurações</button>
         <button type="button" class="sio-btn sio-btn-danger" style="margin-top: 10px;" onclick="if (confirm('Deseja sair da conta?')) { fecharConfigOficina(); sairFirebase(); }">Sair da conta</button>
+    </div>
+</div>
+
+<!-- Modal Senha do Faturamento -->
+<div id="modalSenhaFat" class="modal" style="z-index: 1500;">
+    <div class="modal-content modal-sio" style="max-width: 380px;">
+        <div class="modal-head">
+            <h2 id="senhaFatTitulo">Senha do Faturamento</h2>
+            <span class="close" onclick="fecharSenhaFat()">&times;</span>
+        </div>
+        <div class="sio-card">
+            <p id="senhaFatMsg" style="margin: 0 0 12px 0; font-size: 13px; color: #475569;"></p>
+            <div class="form-row" id="senhaFatLinhaAtual">
+                <div class="form-group">
+                    <label for="senhaFatAtual" id="lblSenhaFatAtual">Senha atual:</label>
+                    <input type="password" id="senhaFatAtual" autocomplete="off" onkeydown="if (event.key === 'Enter') confirmarSenhaFat();">
+                </div>
+            </div>
+            <div class="form-row" id="senhaFatLinhaNova">
+                <div class="form-group">
+                    <label for="senhaFatNova">Nova senha (mínimo 4 caracteres):</label>
+                    <input type="password" id="senhaFatNova" autocomplete="new-password" onkeydown="if (event.key === 'Enter') confirmarSenhaFat();">
+                </div>
+            </div>
+            <div class="form-row" id="senhaFatLinhaConf">
+                <div class="form-group">
+                    <label for="senhaFatConf">Repita a nova senha:</label>
+                    <input type="password" id="senhaFatConf" autocomplete="new-password" onkeydown="if (event.key === 'Enter') confirmarSenhaFat();">
+                </div>
+            </div>
+            <p id="senhaFatErro" style="margin: 10px 0 0 0; font-size: 13px; font-weight: 600; color: #dc2626; display: none;"></p>
+        </div>
+        <button type="button" id="btnSenhaFatOk" class="sio-btn sio-btn-primary" onclick="confirmarSenhaFat()">Confirmar</button>
     </div>
 </div>
 
@@ -2584,7 +2618,7 @@
 
     // Chamado sempre que o usuário entra ou sai: limpa a tela e carrega os dados da conta atual
     function aoMudarUsuario() {
-        ['modalChecklist', 'modalFaturamento', 'modalConfigOficina', 'modalHistorico', 'modalClientes', 'modalNotificacoesSio', 'modalAutopecas', 'modalCotacaoWhatsApp', 'modalMaoDeObra'].forEach(id => {
+        ['modalChecklist', 'modalFaturamento', 'modalSenhaFat', 'modalConfigOficina', 'modalHistorico', 'modalClientes', 'modalNotificacoesSio', 'modalAutopecas', 'modalCotacaoWhatsApp', 'modalMaoDeObra'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.style.display = 'none';
         });
@@ -2791,6 +2825,7 @@
         document.getElementById('cfgPerfil').value = (cfg.perfil === 'mecanica' || cfg.perfil === 'seguradora') ? cfg.perfil : 'funilaria';
         document.getElementById('cfgLogoFile').value = '';
         atualizarBotaoExcluirLogo();
+        atualizarCartaoSenhaFat();
         document.getElementById('modalConfigOficina').style.display = 'block';
     }
 
@@ -2941,6 +2976,9 @@
 
         const concluirSalvamento = function(logoFinal) {
             const novaCfg = { nome, slogan, endereco, cep, cnpj, telefone, logo: logoFinal || '', cor: COR_PRINCIPAL, corFonteSec: COR_PRINCIPAL, perfil: (['mecanica', 'seguradora'].indexOf(document.getElementById('cfgPerfil').value) !== -1) ? document.getElementById('cfgPerfil').value : 'funilaria' };
+            const cfgSenha = obterConfig();
+            novaCfg.senhaFatHash = cfgSenha.senhaFatHash || '';
+            novaCfg.senhaFatSalt = cfgSenha.senhaFatSalt || '';
             localStorage.setItem(chaveLS('config_oficina_sistema'), JSON.stringify(novaCfg));
             carregarConfigOficinaNaTela();
             fecharConfigOficina();
@@ -3188,15 +3226,6 @@
         const linha = botao.closest('tr');
         const tbody = document.querySelector('#tabelaPecas tbody');
         if (tbody && tbody.rows.length > 1) {
-            // peça lançada excluída: as peças em cascata dela voltam a aparecer como itens normais
-            if (!linha.dataset.cascata) {
-                let prox = linha.nextElementSibling;
-                while (prox && prox.dataset.cascata) {
-                    delete prox.dataset.cascata;
-                    prox.classList.remove('cascata-oculta');
-                    prox = prox.nextElementSibling;
-                }
-            }
             linha.remove();
             calcularTotal();
             autoSalvarOrcamentoTempoReal();
@@ -3248,6 +3277,7 @@
 
         return {
             id: Number(idAtivo),
+            atualizadoEm: Date.now(),
             tipoDocumento: document.getElementById('tipoDocumento').value,
             numOrcamento: document.getElementById('numOrcamento').value,
             cliente: document.getElementById('cliente').value.trim().toUpperCase(),
@@ -3293,8 +3323,7 @@
                     reparo: reparo,
                     pintura: pintura,
                     valorPeca: troca ? (linha.querySelector('.valor-peca').value || 0) : 0,
-                    valorMO: linha.querySelector('.valor-MO').value || 0,
-                    cascataDe: linha.dataset.cascata || ''
+                    valorMO: linha.querySelector('.valor-MO').value || 0
                 };
             }).filter(item => item !== null)
         };
@@ -3365,14 +3394,19 @@
         }
         salvarHistorico(historico);
 
+        let promessaNuvem = null;
         if (window.usuarioFirebaseId && window.firebaseDb) {
             const uidAtual = window.usuarioFirebaseId;
-            import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then(({ doc, setDoc }) => {
+            promessaNuvem = import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then(({ doc, setDoc }) => {
                 const docRef = doc(window.firebaseDb, "oficinas", uidAtual, "orcamentos", String(orcamento.id));
-                setDoc(docRef, orcamento).catch(err => console.error("Erro ao sincronizar com Firestore:", err));
+                return setDoc(docRef, orcamento).then(() => ({ ok: true }));
+            }).catch(err => {
+                console.error("Erro ao sincronizar com Firestore:", err);
+                return { ok: false, erro: err };
             });
             reservarNumeroOrcamentoNaNuvem(orcamento, numeroAnterior);
         }
+        return promessaNuvem;
     }
 
     // Reserva o número na nuvem (oficinas/UID/numeros/Nº). Vale para todos os aparelhos da oficina:
@@ -3440,7 +3474,7 @@
         }
     }
 
-    function salvarOrcamentoManual() {
+    async function salvarOrcamentoManual() {
         const validacao = validarOrcamentoParaSalvar();
         if (!validacao.ok) {
             alert("Atenção: para salvar, preencha: " + validacao.faltando.join(', ') + ".");
@@ -3448,8 +3482,13 @@
             return;
         }
 
-        autoSalvarOrcamentoTempoReal();
-        alert("✅ Salvo com sucesso no dispositivo e na nuvem!");
+        const resultadoNuvem = await autoSalvarOrcamentoTempoReal();
+        if (resultadoNuvem && resultadoNuvem.ok) {
+            alert("✅ Salvo com sucesso no dispositivo e na nuvem!");
+        } else {
+            const codigo = resultadoNuvem && resultadoNuvem.erro ? (resultadoNuvem.erro.code || resultadoNuvem.erro.message || '') : '';
+            alert("⚠️ Salvo apenas neste aparelho. Não foi possível enviar para a nuvem" + (codigo ? " (" + codigo + ")" : "") + ".\n\nVerifique a internet e toque em Salvar novamente.");
+        }
         atualizarBotaoChecklistDinamico();
     }
 
@@ -4001,7 +4040,6 @@
                     novaLinha.dataset.valorRi = item.valorRI || 0;
                     novaLinha.dataset.valorReparo = item.valorReparo || 0;
                     novaLinha.dataset.valorPintura = item.valorPintura || 0;
-                    if (item.cascataDe) novaLinha.dataset.cascata = item.cascataDe;
                     novaLinha.innerHTML = `
                         <td>
                             <div class="input-descricao-wrapper">
@@ -4031,7 +4069,6 @@
                     prepararLinhaSeguradora(novaLinha);
                 });
             }
-            atualizarCascataSeguradora();
             calcularTotal();
             atualizarStatusTela();
             atualizarBotaoChecklistDinamico();
@@ -4039,7 +4076,184 @@
         }
     }
 
+    // ---- Senha do Faturamento (cada oficina define a sua; fica na configuração da oficina, na nuvem) ----
+    const SENHA_FAT_MINIMO = 4;
+    let senhaFatModo = '';
+    let senhaFatTentativas = 0;
+    let senhaFatBloqueioAte = 0;
+
+    function temSenhaFat() {
+        const cfg = obterConfig();
+        return !!(cfg.senhaFatHash && cfg.senhaFatSalt);
+    }
+
+    function gerarSaltSenhaFat() {
+        const bytes = new Uint8Array(16);
+        if (window.crypto && crypto.getRandomValues) {
+            crypto.getRandomValues(bytes);
+        } else {
+            for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+        }
+        return Array.from(bytes).map(function(b) { return b.toString(16).padStart(2, '0'); }).join('');
+    }
+
+    async function hashSenhaFat(senha, salt) {
+        const texto = salt + '|' + senha;
+        if (window.crypto && crypto.subtle && window.TextEncoder) {
+            const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
+            return Array.from(new Uint8Array(buf)).map(function(b) { return b.toString(16).padStart(2, '0'); }).join('');
+        }
+        let h1 = 5381, h2 = 52711;
+        for (let i = 0; i < texto.length; i++) {
+            const c = texto.charCodeAt(i);
+            h1 = ((h1 * 33) ^ c) >>> 0;
+            h2 = ((h2 * 31) ^ c) >>> 0;
+        }
+        return 'f' + h1.toString(16) + h2.toString(16);
+    }
+
+    async function conferirSenhaFat(senha) {
+        const cfg = obterConfig();
+        if (!cfg.senhaFatHash || !cfg.senhaFatSalt) return false;
+        return (await hashSenhaFat(senha, cfg.senhaFatSalt)) === cfg.senhaFatHash;
+    }
+
+    function atualizarCartaoSenhaFat() {
+        const tem = temSenhaFat();
+        const status = document.getElementById('lblStatusSenhaFat');
+        if (!status) return;
+        status.innerText = tem
+            ? 'Proteção ativa: o Faturamento só abre com a senha.'
+            : 'Sem senha: qualquer pessoa com acesso ao app abre o Faturamento.';
+        document.getElementById('btnSenhaFatDefinir').style.display = tem ? 'none' : 'block';
+        document.getElementById('btnSenhaFatAlterar').style.display = tem ? 'block' : 'none';
+        document.getElementById('btnSenhaFatRemover').style.display = tem ? 'block' : 'none';
+    }
+
+    function mostrarErroSenhaFat(msg) {
+        const el = document.getElementById('senhaFatErro');
+        el.innerText = msg || '';
+        el.style.display = msg ? 'block' : 'none';
+    }
+
+    function abrirSenhaFat(modo) {
+        senhaFatModo = modo;
+        const precisaAtual = (modo === 'alterar' || modo === 'remover' || modo === 'acessar');
+        const precisaNova = (modo === 'definir' || modo === 'alterar');
+        const titulos = {
+            definir: 'Definir senha do Faturamento',
+            alterar: 'Alterar senha do Faturamento',
+            remover: 'Remover senha do Faturamento',
+            acessar: 'Faturamento protegido'
+        };
+        const mensagens = {
+            definir: 'Somente quem souber esta senha poderá abrir o Faturamento. Guarde-a com o administrador/gestor da oficina.',
+            alterar: 'Informe a senha atual e escolha a nova senha.',
+            remover: 'Informe a senha atual para remover a proteção do Faturamento.',
+            acessar: 'Digite a senha para abrir o Faturamento.'
+        };
+        document.getElementById('senhaFatTitulo').innerText = titulos[modo];
+        document.getElementById('senhaFatMsg').innerText = mensagens[modo];
+        document.getElementById('lblSenhaFatAtual').innerText = (modo === 'acessar') ? 'Senha:' : 'Senha atual:';
+        document.getElementById('senhaFatLinhaAtual').style.display = precisaAtual ? '' : 'none';
+        document.getElementById('senhaFatLinhaNova').style.display = precisaNova ? '' : 'none';
+        document.getElementById('senhaFatLinhaConf').style.display = precisaNova ? '' : 'none';
+        document.getElementById('senhaFatAtual').value = '';
+        document.getElementById('senhaFatNova').value = '';
+        document.getElementById('senhaFatConf').value = '';
+        mostrarErroSenhaFat('');
+        document.getElementById('modalSenhaFat').style.display = 'block';
+        setTimeout(function() {
+            const alvo = precisaAtual ? document.getElementById('senhaFatAtual') : document.getElementById('senhaFatNova');
+            if (alvo) alvo.focus();
+        }, 50);
+    }
+
+    function fecharSenhaFat() {
+        document.getElementById('modalSenhaFat').style.display = 'none';
+        document.getElementById('senhaFatAtual').value = '';
+        document.getElementById('senhaFatNova').value = '';
+        document.getElementById('senhaFatConf').value = '';
+        mostrarErroSenhaFat('');
+        senhaFatModo = '';
+    }
+
+    async function gravarSenhaFat(hash, salt) {
+        const cfg = Object.assign({}, obterConfig(), { senhaFatHash: hash, senhaFatSalt: salt });
+        localStorage.setItem(chaveLS('config_oficina_sistema'), JSON.stringify(cfg));
+        await salvarConfigNaNuvem(cfg);
+    }
+
+    async function confirmarSenhaFat() {
+        const modo = senhaFatModo;
+        if (!modo) return;
+        const precisaAtual = (modo === 'alterar' || modo === 'remover' || modo === 'acessar');
+        const precisaNova = (modo === 'definir' || modo === 'alterar');
+
+        if (precisaAtual) {
+            const restante = Math.ceil((senhaFatBloqueioAte - Date.now()) / 1000);
+            if (restante > 0) {
+                mostrarErroSenhaFat('Muitas tentativas incorretas. Aguarde ' + restante + ' segundos.');
+                return;
+            }
+            const digitada = document.getElementById('senhaFatAtual').value;
+            if (!digitada) { mostrarErroSenhaFat('Digite a senha.'); return; }
+            if (!(await conferirSenhaFat(digitada))) {
+                senhaFatTentativas++;
+                if (senhaFatTentativas >= 5) {
+                    senhaFatTentativas = 0;
+                    senhaFatBloqueioAte = Date.now() + 60000;
+                    mostrarErroSenhaFat('Muitas tentativas incorretas. Aguarde 60 segundos.');
+                } else {
+                    mostrarErroSenhaFat('Senha incorreta.');
+                }
+                document.getElementById('senhaFatAtual').value = '';
+                return;
+            }
+            senhaFatTentativas = 0;
+        }
+
+        if (modo === 'acessar') {
+            fecharSenhaFat();
+            abrirFaturamentoLiberado();
+            return;
+        }
+
+        if (modo === 'remover') {
+            await gravarSenhaFat('', '');
+            fecharSenhaFat();
+            atualizarCartaoSenhaFat();
+            alert('Senha removida. O Faturamento voltou a abrir sem senha.');
+            return;
+        }
+
+        if (precisaNova) {
+            if (modo === 'definir' && temSenhaFat()) {
+                mostrarErroSenhaFat('Já existe uma senha definida. Use "Alterar senha".');
+                return;
+            }
+            const nova = document.getElementById('senhaFatNova').value;
+            const conf = document.getElementById('senhaFatConf').value;
+            if (nova.length < SENHA_FAT_MINIMO) { mostrarErroSenhaFat('A senha precisa ter pelo menos ' + SENHA_FAT_MINIMO + ' caracteres.'); return; }
+            if (nova !== conf) { mostrarErroSenhaFat('As senhas não conferem.'); return; }
+            const salt = gerarSaltSenhaFat();
+            const hash = await hashSenhaFat(nova, salt);
+            await gravarSenhaFat(hash, salt);
+            fecharSenhaFat();
+            atualizarCartaoSenhaFat();
+            alert(modo === 'definir' ? 'Senha do Faturamento definida.' : 'Senha do Faturamento alterada.');
+        }
+    }
+
     function abrirFaturamento() {
+        if (temSenhaFat()) {
+            abrirSenhaFat('acessar');
+            return;
+        }
+        abrirFaturamentoLiberado();
+    }
+
+    function abrirFaturamentoLiberado() {
         const hoje = new Date().toISOString().split('T')[0];
         document.getElementById('fatDataInicio').value = hoje.substring(0, 8) + '01';
         document.getElementById('fatDataFim').value = hoje;
@@ -4509,11 +4723,6 @@
         aplicarHorasPadraoSeguradora(linha);
         refletirLinhaSeguradora(linha);
         recalcularMOSeguradora(linha);
-        // Porta trocada: entra automaticamente o R&I do forro, da máquina (elevador) e do vidro da porta
-        if (elemento && elemento.name === 'troca') {
-            if (elemento.checked) incluirComponentesPortaTrocada(linha);
-            else delete linha.dataset.compTroca;
-        }
     }
 
     function alternarOpSeguradora(botao) {
@@ -4574,7 +4783,6 @@
             mutacoes.forEach(function(m) {
                 m.addedNodes.forEach(function(no) { prepararLinhaSeguradora(no); });
             });
-            atualizarCascataSeguradora();
             atualizarResumoSeguradora();
         }).observe(corpo, { childList: true });
         corpo.querySelectorAll('tr').forEach(prepararLinhaSeguradora);
@@ -4586,10 +4794,6 @@
             aplicarHorasPadraoSeguradora(linha);
             refletirLinhaSeguradora(linha);
             recalcularMOSeguradora(linha);
-            // nome da porta/paralama digitado depois de marcar a Troca
-            const compTroca = componentesDaTroca(campo.value);
-            if (!compTroca) delete linha.dataset.compTroca;
-            else if (opMarcadaSeguradora(linha, 'troca') && linha.dataset.compTroca !== compTroca.chave && !itemJaExisteNoOrcamento(campo.value, campo)) incluirComponentesPortaTrocada(linha);
             autoSalvarOrcamentoTempoReal();
         });
         aplicarPerfilOficina();
@@ -4663,23 +4867,21 @@
         ['MANGA DE EIXO DIANT ESQ', 1.50, 0],
         ['MOLDURA DA TAMPA TRAS', 0.30, 0],
         ['MOTOR COMPLETO', 10.00, 0],
-        [['MÁQUINA DO VIDRO DA PORTA DIANT DIR', 'ELEVADOR DO VIDRO DA PORTA DIANT DIR'], 0.50, 0],
-        [['MÁQUINA DO VIDRO DA PORTA DIANT ESQ', 'ELEVADOR DO VIDRO DA PORTA DIANT ESQ'], 0.50, 0],
-        [['MÁQUINA DO VIDRO DA PORTA TRAS DIR', 'ELEVADOR DO VIDRO DA PORTA TRAS DIR'], 0.50, 0],
-        [['MÁQUINA DO VIDRO DA PORTA TRAS ESQ', 'ELEVADOR DO VIDRO DA PORTA TRAS ESQ'], 0.50, 0],
+        ['MÁQUINA DO VIDRO DA PORTA DIANT DIR', 0.50, 0],
+        ['MÁQUINA DO VIDRO DA PORTA DIANT ESQ', 0.50, 0],
+        ['MÁQUINA DO VIDRO DA PORTA TRAS DIR', 0.50, 0],
+        ['MÁQUINA DO VIDRO DA PORTA TRAS ESQ', 0.50, 0],
         ['PAINEL DIANTEIRO', 4.00, 4.00],
         ['PAINEL TABELIER', 6.00, 0],
         ['PAINEL TRASEIRO', 4.00, 4.00],
         ['PARABARRO DIANT DIR', 0.50, 0],
         ['PARABARRO DIANT ESQ', 0.50, 0],
-        [['PARABARRO TRAS DIR', 'PARABARRO TRASEIRO DIREITO'], 0.50, 0],
-        [['PARABARRO TRAS ESQ', 'PARABARRO TRASEIRO ESQUERDO'], 0.50, 0],
         ['PARABRISA', 2.00, 0],
         [['PARACHOQUE DIANT INTERNO', 'ALMA DO PARACHOQUE DIANTEIRO', 'VIGA DO PARACHOQUE DIANTEIRO'], 0.50, 0],
         ['PARACHOQUE DIANTEIRO', 1.00, 4.00],
         ['PARACHOQUE TRASEIRO', 1.00, 4.00],
-        [['PARALAMA DIANT DIR', 'PARALAMA DIREITO'], 2.00, 4.00],
-        [['PARALAMA DIANT ESQ', 'PARALAMA ESQUERDO'], 2.00, 4.00],
+        ['PARALAMA DIANT DIR', 2.00, 4.00],
+        ['PARALAMA DIANT ESQ', 2.00, 4.00],
         [['PIVÔ DO BRAÇO OSCILANTE DIANT', 'PIVÔ DA BALANÇA DIANTEIRA', 'PIVÔ DA BALANÇA'], 0.50, 0],
         [['PIVÔ DO BRAÇO OSCILANTE DIANT DIR', 'PIVÔ DO BRAÇO OSCILANTE DIR', 'PIVÔ DA BALANÇA DIANTEIRA DIREITA', 'PIVÔ DA BALANÇA DIREITA'], 0.50, 0],
         [['PIVÔ DO BRAÇO OSCILANTE DIANT ESQ', 'PIVÔ DO BRAÇO OSCILANTE ESQ', 'PIVÔ DA BALANÇA DIANTEIRA ESQUERDA', 'PIVÔ DA BALANÇA ESQUERDA'], 0.50, 0],
@@ -4814,138 +5016,6 @@
                 campo.dataset.auto = '';
             }
         });
-    }
-
-    // ---- Perfil Hora Técnica: porta trocada => R&I do forro, da máquina (elevador) do vidro, do vidro (e do retrovisor nas dianteiras) ----
-    const PORTAS_COMPONENTES_HT = [
-        ['PORTA DIANTEIRA DIR', 'DIANTEIRA DIREITA', 'ESPELHO RETROVISOR DIREITO'],
-        ['PORTA DIANTEIRA ESQ', 'DIANTEIRA ESQUERDA', 'ESPELHO RETROVISOR ESQUERDO'],
-        ['PORTA TRASEIRA DIR', 'TRASEIRA DIREITA', ''],
-        ['PORTA TRASEIRA ESQ', 'TRASEIRA ESQUERDA', '']
-    ];
-
-    // Paralama trocado => R&I do farol e do parabarro do mesmo lado + para-choque dianteiro (um só para os dois lados)
-    const PARALAMAS_COMPONENTES_HT = [
-        ['PARALAMA DIANT DIR', 'FAROL DIANTEIRO DIREITO', 'PARABARRO DIANTEIRO DIREITO'],
-        ['PARALAMA DIANT ESQ', 'FAROL DIANTEIRO ESQUERDO', 'PARABARRO DIANTEIRO ESQUERDO']
-    ];
-
-    // Lateral traseira trocada => R&I da lanterna traseira e do parabarro traseiro do mesmo lado + para-choque traseiro (um só para os dois lados)
-    const LATERAIS_COMPONENTES_HT = [
-        ['LATERAL TRASEIRA DIREITA', 'LANTERNA TRASEIRA DIREITA', 'PARABARRO TRASEIRO DIREITO'],
-        ['LATERAL TRASEIRA ESQUERDA', 'LANTERNA TRASEIRA ESQUERDA', 'PARABARRO TRASEIRO ESQUERDO']
-    ];
-
-    // Se o texto for uma das 4 portas, um dos 2 paralamas dianteiros ou uma das 2 laterais traseiras, devolve { chave, nomes } com as peças que entram em R&I; senão null
-    function componentesDaTroca(descricao) {
-        const id = idPecaTempario(descricao);
-        if (id === null) return null;
-        for (let i = 0; i < PORTAS_COMPONENTES_HT.length; i++) {
-            if (idPecaTempario(PORTAS_COMPONENTES_HT[i][0]) !== id) continue;
-            const lado = PORTAS_COMPONENTES_HT[i][1];
-            const nomes = [
-                'FORRO DA PORTA ' + lado,
-                'MÁQUINA DO VIDRO DA PORTA ' + lado,
-                'VIDRO DA PORTA ' + lado
-            ];
-            if (PORTAS_COMPONENTES_HT[i][2]) nomes.push(PORTAS_COMPONENTES_HT[i][2]);   // retrovisor só nas dianteiras
-            return { chave: 'PORTA ' + lado, nomes: nomes };
-        }
-        for (let i = 0; i < PARALAMAS_COMPONENTES_HT.length; i++) {
-            if (idPecaTempario(PARALAMAS_COMPONENTES_HT[i][0]) !== id) continue;
-            return {
-                chave: PARALAMAS_COMPONENTES_HT[i][0],
-                nomes: [PARALAMAS_COMPONENTES_HT[i][1], PARALAMAS_COMPONENTES_HT[i][2], 'PARACHOQUE DIANTEIRO']
-            };
-        }
-        for (let i = 0; i < LATERAIS_COMPONENTES_HT.length; i++) {
-            if (idPecaTempario(LATERAIS_COMPONENTES_HT[i][0]) !== id) continue;
-            return {
-                chave: LATERAIS_COMPONENTES_HT[i][0],
-                nomes: [LATERAIS_COMPONENTES_HT[i][1], LATERAIS_COMPONENTES_HT[i][2], 'PARACHOQUE TRASEIRO']
-            };
-        }
-        return null;
-    }
-
-    function incluirComponentesPortaTrocada(linha) {
-        if (!perfilSeguradoraAtivo() || !linha) return;
-        const campoPorta = linha.querySelector('input[type="text"]');
-        if (!campoPorta || !opMarcadaSeguradora(linha, 'troca')) return;
-        const comp = componentesDaTroca(campoPorta.value);
-        if (!comp) return;
-        linha.dataset.compTroca = comp.chave;
-        const nomes = comp.nomes;
-        let anterior = linha;
-        nomes.forEach(function(nome) {
-            // peça já existente no orçamento (inclusive com outro nome, ex.: elevador do vidro) não entra em duplicidade
-            if (itemJaExisteNoOrcamento(nome, null)) return;
-            adicionarLinha();
-            const todas = document.querySelectorAll('#tabelaPecas tbody tr');
-            const nova = todas[todas.length - 1];
-            nova.dataset.cascata = comp.chave;   // peça em cascata: fica escondida atrás do botão "Peças em Cascata"
-            anterior.after(nova);   // fica logo abaixo da peça trocada
-            anterior = nova;
-            prepararLinhaSeguradora(nova);
-            const campo = nova.querySelector('input[type="text"]');
-            campo.value = nome;
-            campo.dataset.v = nome;
-            const chkRI = nova.querySelector('input[name="ri"]');
-            if (chkRI) {
-                chkRI.checked = true;
-                sincronizarLinhaSeguradora(nova, chkRI);
-            }
-        });
-        atualizarCascataSeguradora();
-        calcularTotal();
-        autoSalvarOrcamentoTempoReal();
-    }
-
-    // Perfil Hora Técnica: peças em cascata ficam escondidas (como o resumo por operação) atrás do botão "Peças em Cascata", logo abaixo da peça lançada
-    function atualizarCascataSeguradora() {
-        const linhas = Array.prototype.slice.call(document.querySelectorAll('#tabelaPecas tbody tr'));
-        const grupos = [];
-        let atual = null;
-        linhas.forEach(function(l) {
-            if (!l.dataset.cascata) {
-                atual = { pai: l, filhas: [] };
-                grupos.push(atual);
-            } else if (atual) {
-                atual.filhas.push(l);
-            } else {
-                delete l.dataset.cascata;
-                l.classList.remove('cascata-oculta');
-            }
-        });
-        grupos.forEach(function(g) {
-            let botao = g.pai.querySelector('.cascata-toggle');
-            if (g.filhas.length === 0) {
-                if (botao) botao.remove();
-                g.pai.classList.remove('cascata-aberta');
-                return;
-            }
-            if (!botao) {
-                botao = document.createElement('button');
-                botao.type = 'button';
-                botao.className = 'cascata-toggle';
-                botao.setAttribute('onclick', 'alternarCascataSeguradora(this)');
-                botao.innerHTML = '<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9h12l-6 7z" fill="currentColor"/></svg>';
-                const celula = g.pai.querySelector('td') || g.pai;
-                celula.appendChild(botao);
-            }
-            const aberta = g.pai.classList.contains('cascata-aberta');
-            botao.setAttribute('aria-expanded', aberta ? 'true' : 'false');
-            botao.querySelector('span').textContent = 'Peças em Cascata (' + g.filhas.length + ')';
-            g.filhas.forEach(function(f) { f.classList.toggle('cascata-oculta', !aberta); });
-        });
-    }
-
-    // Abre/fecha as peças em cascata da peça lançada (triângulo para baixo/para cima)
-    function alternarCascataSeguradora(botao) {
-        const linha = botao.closest('tr');
-        if (!linha) return;
-        linha.classList.toggle('cascata-aberta');
-        atualizarCascataSeguradora();
     }
 
     // ---- Perfil Hora Técnica: resumo por operação e letras das operações nos documentos ----
