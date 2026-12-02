@@ -85,6 +85,11 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
     </div>
     <div class="footer">O limite é um controle comercial/visual do painel. Ele não impede, sozinho, a criação de usuários diretamente no Firebase Authentication.</div>
   </section>
+
+  <section class="panel" style="margin-top:16px">
+    <div class="toolbar"><div><b>Notificações para as oficinas</b><div class="sub">Avisos de atualização do sistema. Aparecem no ícone “i” do SIO de todas as oficinas.</div></div><div class="spacer"></div><button class="primary" id="addNotifBtn">+ Adicionar notificação</button></div>
+    <div id="notifList"><div class="empty">Faça login para carregar as notificações.</div></div>
+  </section>
 </div>
 
 <div class="modal" id="officeModal">
@@ -102,7 +107,18 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
     <div class="full"><label for="fNotes">Observações</label><textarea id="fNotes" rows="3" placeholder="Informações administrativas (opcional)"></textarea></div>
    </div>
    <div id="resetPassBox" style="display:none;margin-top:12px"><button type="button" class="muted-btn" id="resetPassBtn">Redefinir senha do Faturamento</button></div>
-   <div class="modal-actions"><button type="button" class="muted-btn" id="cancelModal">Cancelar</button><button class="primary" type="submit">Salvar oficina</button></div>
+   <div class="modal-actions"><button type="button" class="danger" id="unlinkBtn" style="display:none;margin-right:auto">Desvincular</button><button type="button" class="muted-btn" id="cancelModal">Cancelar</button><button class="primary" type="submit">Salvar oficina</button></div>
+  </form>
+ </div>
+</div>
+
+<div class="modal" id="notifModal">
+ <div class="modal-card" style="max-width:560px">
+  <div class="modal-head"><h2 id="notifModalTitle">Adicionar notificação</h2><button class="muted-btn" id="closeNotif">Fechar</button></div>
+  <form id="notifForm">
+   <label for="nTitulo">Título *</label><input id="nTitulo" required maxlength="120" placeholder="Ex.: Nova atualização disponível">
+   <label for="nMensagem">Mensagem *</label><textarea id="nMensagem" rows="6" required maxlength="2000" placeholder="Escreva o aviso que as oficinas vão receber"></textarea>
+   <div class="modal-actions"><button type="button" class="muted-btn" id="cancelNotif">Cancelar</button><button class="primary" type="submit">Publicar</button></div>
   </form>
  </div>
 </div>
@@ -135,7 +151,7 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, serverTimestamp, query, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, deleteDoc, serverTimestamp, query, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 /* CONFIGURAÇÃO DO PROJETO SIO */
 const firebaseConfig = {
@@ -227,6 +243,7 @@ async function loadAll() {
     maxOffices = cfg.exists() ? Number(cfg.data().limiteOficinas||0) : 0;
     $("maxOffices").value = maxOffices || "";
     render();
+    await loadNotifs();
   } catch(err) {
     $("rows").innerHTML=`<tr><td colspan="7" class="empty">Erro ao carregar: ${esc(err.message)}. Verifique as regras do Firestore e a conexão.</td></tr>`;
   }
@@ -290,6 +307,7 @@ function openOffice(o=null) {
   $("fPlan").value=o?.plano||"Mensal"; $("fPrice").value=o?.valorMensal??49.90;
   $("fDue").value=o?.vencimento||todayISO(); $("fLimit").value=o?.limiteUsuarios||1;
   $("fNotes").value=o?.observacoes||"";
+  $("unlinkBtn").style.display=o?"":"none";
   $("resetPassBox").style.display=o?"block":"none";
   $("officeModal").classList.add("open");
 }
@@ -297,6 +315,7 @@ function closeOffice(){$("officeModal").classList.remove("open");$("fUid").disab
 $("addBtn").addEventListener("click",()=>openOffice());
 $("closeModal").addEventListener("click",closeOffice);
 $("cancelModal").addEventListener("click",closeOffice);
+$("unlinkBtn").addEventListener("click",async()=>{const o=offices.find(x=>x.uid===currentEditUid);if(o)await unlinkOffice(o);});
 $("resetPassBtn").addEventListener("click",async()=>{
   const uid=currentEditUid; if(!uid)return;
   if(!confirm("Redefinir a senha do Faturamento desta oficina? O Faturamento ficará sem senha até o gestor definir uma nova."))return;
@@ -337,6 +356,20 @@ async function toggleAccess(o) {
     await setDoc(doc(db,"oficinas",o.uid),{ativo:willEnable,statusPagamento:willEnable?"em_dia":"suspenso",atualizadoEm:serverTimestamp()},{merge:true});
     await loadAll();
   }catch(err){alert("Não foi possível alterar o acesso: "+err.message);}
+}
+async function unlinkOffice(o) {
+  const nome=o.nomeOficina||o.email||o.uid;
+  if(!confirm("Desvincular a oficina \""+nome+"\"?\n\nSerão apagados o cadastro da assinatura e o histórico de pagamentos dela neste painel. Esta ação não pode ser desfeita.\n\nA conta de login (e-mail e senha) NÃO é excluída: sem o cadastro, o SIO deixa de bloquear essa conta por vencimento. Para impedir o acesso, exclua também o usuário em Authentication, no Firebase."))return;
+  try{
+    await deleteDoc(doc(db,"oficinas",o.uid));
+  }catch(err){alert("Não foi possível desvincular: "+err.message);return;}
+  try{
+    const pagamentos=await getDocs(collection(db,"oficinas",o.uid,"pagamentos"));
+    for(const p of pagamentos.docs) await deleteDoc(p.ref);
+  }catch(err){console.warn("Histórico de pagamentos não removido:",err);}
+  closeOffice();
+  await loadAll();
+  alert("Oficina desvinculada.");
 }
 function addDaysISO(date,days){const d=new Date(date+"T12:00:00");d.setDate(d.getDate()+days);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);}
 function openPayment(o){
@@ -386,6 +419,64 @@ $("exportBtn").addEventListener("click",()=>{
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="assinaturas_sio.csv";a.click();URL.revokeObjectURL(a.href);
 });
 
+/* ===== Notificações para as oficinas (coleção "notificacoes") ===== */
+let notifs = [];
+let currentNotifId = null;
+async function loadNotifs() {
+  try {
+    const snap = await getDocs(collection(db,"notificacoes"));
+    notifs = snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.criadoEm||0)-(a.criadoEm||0));
+    renderNotifs();
+  } catch(err) {
+    $("notifList").innerHTML = `<div class="empty">Erro ao carregar notificações: ${esc(err.message)}. Confira se as regras do Firestore incluem a coleção <code>notificacoes</code> (botão “Regras de segurança”).</div>`;
+  }
+}
+function renderNotifs() {
+  if (!notifs.length) { $("notifList").innerHTML = '<div class="empty">Nenhuma notificação publicada. Use “Adicionar notificação”.</div>'; return; }
+  $("notifList").innerHTML = notifs.map(n=>{
+    const data = n.criadoEm ? new Date(n.criadoEm).toLocaleDateString("pt-BR") : "—";
+    return `<div style="display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:12px 0;border-bottom:1px solid #edf0f4">
+      <div style="min-width:0;flex:1"><b>${esc(n.titulo||"Sem título")}</b><div class="sub">Publicada em ${data}</div><div style="margin-top:6px;white-space:pre-wrap;word-break:break-word">${esc(n.mensagem||"")}</div></div>
+      <div class="actions"><button class="soft" data-naction="edit" data-id="${esc(n.id)}">Editar</button><button class="danger" data-naction="delete" data-id="${esc(n.id)}">Excluir</button></div>
+    </div>`;
+  }).join("");
+}
+function openNotif(n=null) {
+  currentNotifId = n ? n.id : null;
+  $("notifModalTitle").textContent = n ? "Editar notificação" : "Adicionar notificação";
+  $("nTitulo").value = n?.titulo || "";
+  $("nMensagem").value = n?.mensagem || "";
+  $("notifModal").classList.add("open");
+}
+function closeNotif() { $("notifModal").classList.remove("open"); }
+$("addNotifBtn").addEventListener("click",()=>openNotif());
+$("closeNotif").addEventListener("click",closeNotif);
+$("cancelNotif").addEventListener("click",closeNotif);
+$("notifList").addEventListener("click",async e=>{
+  const b = e.target.closest("button[data-naction]"); if(!b) return;
+  const n = notifs.find(x=>x.id===b.dataset.id); if(!n) return;
+  if (b.dataset.naction==="edit") openNotif(n);
+  if (b.dataset.naction==="delete") {
+    if (!confirm("Excluir esta notificação? Ela deixará de aparecer para todas as oficinas.")) return;
+    try { await deleteDoc(doc(db,"notificacoes",n.id)); await loadNotifs(); }
+    catch(err) { alert("Não foi possível excluir: "+err.message); }
+  }
+});
+$("notifForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const titulo = $("nTitulo").value.trim(), mensagem = $("nMensagem").value.trim();
+  if (!titulo || !mensagem) return;
+  try {
+    const agora = Date.now();
+    if (currentNotifId) {
+      await setDoc(doc(db,"notificacoes",currentNotifId),{titulo,mensagem,atualizadoEm:agora},{merge:true});
+    } else {
+      await addDoc(collection(db,"notificacoes"),{titulo,mensagem,criadoEm:agora,atualizadoEm:agora,publicadoPor:auth.currentUser.email||""});
+    }
+    closeNotif(); await loadNotifs();
+  } catch(err) { alert("Erro ao salvar a notificação: "+err.message); }
+});
+
 const rules = `rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -410,6 +501,12 @@ service cloud.firestore {
       match /pagamentos/{id} {
         allow read, write: if isSioAdmin();
       }
+    }
+
+    // Notificações do SIO: qualquer oficina logada lê; só o administrador cria, edita e exclui.
+    match /notificacoes/{id} {
+      allow read: if request.auth != null;
+      allow create, update, delete: if isSioAdmin();
     }
 
     match /administracao/{documento} {
