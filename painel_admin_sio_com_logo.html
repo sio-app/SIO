@@ -101,7 +101,8 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
     <div><label for="fLimit">Limite de usuários da oficina</label><input id="fLimit" type="number" min="1" step="1" value="1"></div>
     <div class="full"><label for="fNotes">Observações</label><textarea id="fNotes" rows="3" placeholder="Informações administrativas (opcional)"></textarea></div>
    </div>
-   <div class="modal-actions"><button type="button" class="danger" id="unlinkBtn" style="display:none;margin-right:auto">Desvincular</button><button type="button" class="muted-btn" id="cancelModal">Cancelar</button><button class="primary" type="submit">Salvar oficina</button></div>
+   <div id="resetPassBox" style="display:none;margin-top:12px"><button type="button" class="muted-btn" id="resetPassBtn">Redefinir senha do Faturamento</button></div>
+   <div class="modal-actions"><button type="button" class="muted-btn" id="cancelModal">Cancelar</button><button class="primary" type="submit">Salvar oficina</button></div>
   </form>
  </div>
 </div>
@@ -134,7 +135,7 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, deleteDoc, serverTimestamp, query, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, serverTimestamp, query, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 /* CONFIGURAÇÃO DO PROJETO SIO */
 const firebaseConfig = {
@@ -289,14 +290,25 @@ function openOffice(o=null) {
   $("fPlan").value=o?.plano||"Mensal"; $("fPrice").value=o?.valorMensal??49.90;
   $("fDue").value=o?.vencimento||todayISO(); $("fLimit").value=o?.limiteUsuarios||1;
   $("fNotes").value=o?.observacoes||"";
-  $("unlinkBtn").style.display=o?"":"none";
+  $("resetPassBox").style.display=o?"block":"none";
   $("officeModal").classList.add("open");
 }
 function closeOffice(){$("officeModal").classList.remove("open");$("fUid").disabled=false;}
 $("addBtn").addEventListener("click",()=>openOffice());
 $("closeModal").addEventListener("click",closeOffice);
 $("cancelModal").addEventListener("click",closeOffice);
-$("unlinkBtn").addEventListener("click",async()=>{const o=offices.find(x=>x.uid===currentEditUid);if(o)await unlinkOffice(o);});
+$("resetPassBtn").addEventListener("click",async()=>{
+  const uid=currentEditUid; if(!uid)return;
+  if(!confirm("Redefinir a senha do Faturamento desta oficina? O Faturamento ficará sem senha até o gestor definir uma nova."))return;
+  try{
+    const ref=doc(db,"oficinas",uid,"configuracoes","oficina");
+    const snap=await getDoc(ref);
+    if(!snap.exists()){alert("Esta oficina ainda não tem configurações salvas na nuvem, então não há senha para redefinir.");return;}
+    if(!snap.data().senhaFatHash){alert("Esta oficina não tem senha do Faturamento definida.");return;}
+    await setDoc(ref,{senhaFatHash:"",senhaFatSalt:""},{merge:true});
+    alert("Senha do Faturamento redefinida. Peça ao gestor para fechar e abrir o app e definir uma nova senha em Configurações.");
+  }catch(err){alert("Não foi possível redefinir a senha: "+err.message+"\n\nSe o erro for de permissão, atualize as regras do Firestore (botão de regras do painel).");}
+});
 $("officeForm").addEventListener("submit",async e=>{
   e.preventDefault();
   const uid=$("fUid").value.trim();
@@ -325,20 +337,6 @@ async function toggleAccess(o) {
     await setDoc(doc(db,"oficinas",o.uid),{ativo:willEnable,statusPagamento:willEnable?"em_dia":"suspenso",atualizadoEm:serverTimestamp()},{merge:true});
     await loadAll();
   }catch(err){alert("Não foi possível alterar o acesso: "+err.message);}
-}
-async function unlinkOffice(o) {
-  const nome=o.nomeOficina||o.email||o.uid;
-  if(!confirm("Desvincular a oficina \""+nome+"\"?\n\nSerão apagados o cadastro da assinatura e o histórico de pagamentos dela neste painel. Esta ação não pode ser desfeita.\n\nA conta de login (e-mail e senha) NÃO é excluída: sem o cadastro, o SIO deixa de bloquear essa conta por vencimento. Para impedir o acesso, exclua também o usuário em Authentication, no Firebase."))return;
-  try{
-    await deleteDoc(doc(db,"oficinas",o.uid));
-  }catch(err){alert("Não foi possível desvincular: "+err.message);return;}
-  try{
-    const pagamentos=await getDocs(collection(db,"oficinas",o.uid,"pagamentos"));
-    for(const p of pagamentos.docs) await deleteDoc(p.ref);
-  }catch(err){console.warn("Histórico de pagamentos não removido:",err);}
-  closeOffice();
-  await loadAll();
-  alert("Oficina desvinculada.");
 }
 function addDaysISO(date,days){const d=new Date(date+"T12:00:00");d.setDate(d.getDate()+days);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);}
 function openPayment(o){
@@ -407,7 +405,7 @@ service cloud.firestore {
         allow read, write: if request.auth != null && request.auth.uid == uid;
       }
       match /configuracoes/{id} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
+        allow read, write: if (request.auth != null && request.auth.uid == uid) || isSioAdmin();
       }
       match /pagamentos/{id} {
         allow read, write: if isSioAdmin();
