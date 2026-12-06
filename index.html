@@ -1797,6 +1797,17 @@
             transition: background .15s, color .15s;
         }
         .op-seg-btn.ativo { background: var(--primary-color); color: #fff; }
+        /* Perfil Hora Técnica: peças em cascata (entram sozinhas, escondidas abaixo da peça lançada) */
+        .casc-toggle { display: none; }
+        body.perfil-seguradora .casc-toggle.tem {
+            display: flex; align-items: center; justify-content: space-between; width: 100%;
+            margin-top: 8px; padding: 9px 12px; border: 0; border-radius: 10px;
+            background: var(--primary-color); color: #fff; font-family: inherit; font-size: 12px; font-weight: 700;
+            cursor: pointer; -webkit-tap-highlight-color: transparent;
+        }
+        .casc-toggle svg { width: 16px; height: 16px; flex: none; transition: transform .15s; }
+        .casc-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+        body.perfil-seguradora #tabelaPecas tbody tr.casc-oculta { display: none !important; }
         .op-seg-troca .op-seg-btn { width: 100%; }
         .op-seg-hrs { position: relative; flex: 1; min-width: 0; }
         .op-seg-hrs svg { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: #94a3b8; pointer-events: none; }
@@ -3286,7 +3297,9 @@
         const linha = botao.closest('tr');
         const tbody = document.querySelector('#tabelaPecas tbody');
         if (tbody && tbody.rows.length > 1) {
+            if (typeof removerCascataDoPai === 'function') removerCascataDoPai(linha);
             linha.remove();
+            if (!tbody.rows.length) adicionarLinha();
             calcularTotal();
             autoSalvarOrcamentoTempoReal();
         } else {
@@ -3383,7 +3396,9 @@
                     reparo: reparo,
                     pintura: pintura,
                     valorPeca: troca ? (linha.querySelector('.valor-peca').value || 0) : 0,
-                    valorMO: linha.querySelector('.valor-MO').value || 0
+                    valorMO: linha.querySelector('.valor-MO').value || 0,
+                    uid: linha.dataset.uid || '',
+                    cascataPais: linha.dataset.cascataPais || ''
                 };
             }).filter(item => item !== null)
         };
@@ -3694,6 +3709,19 @@
 
             y += 5;
             doc.text(`Cor: ${cor} | KM: ${km}`, 14, y);
+            const horasCliente = horasTecnicasParaCliente();
+            if (horasCliente.length) {
+                const textoHoras = horasCliente.join('  |  ');
+                const larguraEsq = doc.getTextWidth(`Cor: ${cor} | KM: ${km}`);
+                let tamHoras = 9;
+                doc.setFontSize(tamHoras);
+                while (tamHoras > 6 && (196 - doc.getTextWidth(textoHoras)) < (14 + larguraEsq + 4)) {
+                    tamHoras -= 0.5;
+                    doc.setFontSize(tamHoras);
+                }
+                doc.text(textoHoras, 196, y, { align: "right" });
+                doc.setFontSize(9);
+            }
 
             y += 9;
             doc.setFillColor(rgbCor[0], rgbCor[1], rgbCor[2]);
@@ -3860,6 +3888,17 @@
         setTimeout(() => { window.print(); }, 200);
     }
 
+    // Perfil Hora Técnica: valores da hora para informar ao cliente (PDF/WhatsApp e impressão)
+    function horasTecnicasParaCliente() {
+        if (!perfilSeguradoraAtivo()) return [];
+        const t = lerMaoDeObra();
+        const lista = [];
+        if (t.mo > 0) lista.push('Mão de Obra ' + reaisSeguradora(t.mo) + '/h');
+        if (t.reparo > 0) lista.push('Reparação ' + reaisSeguradora(t.reparo) + '/h');
+        if (t.pintura > 0) lista.push('Pintura ' + reaisSeguradora(t.pintura) + '/h');
+        return lista;
+    }
+
     function montarAreaImpressaoCliente() {
         const cfg = obterConfig();
         const orc = coletarDadosOrcamento();
@@ -3888,6 +3927,8 @@
                 </tr>`;
         });
 
+        const horasCliente = horasTecnicasParaCliente();
+        const horasHtml = horasCliente.length ? `<span style="text-align:right;font-size:9pt;">${escapeHtml(horasCliente.join('  |  '))}</span>` : '';
         const logoHtml = cfg.logo ? `<img class="imp-logo" src="${cfg.logo}" alt="">` : '';
         const obsHtml = orc.observacoes ? `<div class="imp-obs"><b>Observações:</b><br>${escapeHtml(orc.observacoes).replace(/\n/g, '<br>')}</div>` : '';
         const totaisHtml = perfilSeguradoraAtivo()
@@ -3913,7 +3954,7 @@
                     <span>Data: ${escapeHtml(dataFmt)}</span>
                 </div>
                 <div>Veículo: ${escapeHtml(orc.veiculo)} | Placa: ${escapeHtml(orc.placa)} | Ano: ${escapeHtml(orc.ano)}</div>
-                <div>Cor: ${escapeHtml(orc.cor)} | KM: ${escapeHtml(orc.km)}</div>
+                <div class="imp-linha-dados" style="gap:12px;"><span>Cor: ${escapeHtml(orc.cor)} | KM: ${escapeHtml(orc.km)}</span>${horasHtml}</div>
             </div>
             <table class="imp-tabela">
                 <thead>
@@ -4100,6 +4141,11 @@
                     novaLinha.dataset.valorRi = item.valorRI || 0;
                     novaLinha.dataset.valorReparo = item.valorReparo || 0;
                     novaLinha.dataset.valorPintura = item.valorPintura || 0;
+                    if (item.uid) novaLinha.dataset.uid = item.uid;
+                    if (item.cascataPais) {
+                        novaLinha.dataset.cascataPais = item.cascataPais;
+                        novaLinha.classList.add('linha-cascata', 'casc-oculta');
+                    }
                     novaLinha.innerHTML = `
                         <td>
                             <div class="input-descricao-wrapper">
@@ -4129,6 +4175,7 @@
                     prepararLinhaSeguradora(novaLinha);
                 });
             }
+            if (typeof restaurarCascataHistorico === 'function') restaurarCascataHistorico();
             calcularTotal();
             atualizarStatusTela();
             atualizarBotaoChecklistDinamico();
@@ -4783,6 +4830,7 @@
         aplicarHorasPadraoSeguradora(linha);
         refletirLinhaSeguradora(linha);
         recalcularMOSeguradora(linha);
+        aplicarCascataLinha(linha);
     }
 
     function alternarOpSeguradora(botao) {
@@ -4854,6 +4902,8 @@
             aplicarHorasPadraoSeguradora(linha);
             refletirLinhaSeguradora(linha);
             recalcularMOSeguradora(linha);
+            // depois da conferência de item repetido (que roda logo em seguida)
+            setTimeout(function() { aplicarCascataLinha(linha); }, 0);
             autoSalvarOrcamentoTempoReal();
         });
         aplicarPerfilOficina();
@@ -4927,15 +4977,17 @@
         ['MANGA DE EIXO DIANT ESQ', 1.50, 0],
         ['MOLDURA DA TAMPA TRAS', 0.30, 0],
         ['MOTOR COMPLETO', 10.00, 0],
-        ['MÁQUINA DO VIDRO DA PORTA DIANT DIR', 0.50, 0],
-        ['MÁQUINA DO VIDRO DA PORTA DIANT ESQ', 0.50, 0],
-        ['MÁQUINA DO VIDRO DA PORTA TRAS DIR', 0.50, 0],
-        ['MÁQUINA DO VIDRO DA PORTA TRAS ESQ', 0.50, 0],
+        [['MÁQUINA DO VIDRO DA PORTA DIANT DIR', 'ELEVADOR DO VIDRO DA PORTA DIANT DIR'], 0.50, 0],
+        [['MÁQUINA DO VIDRO DA PORTA DIANT ESQ', 'ELEVADOR DO VIDRO DA PORTA DIANT ESQ'], 0.50, 0],
+        [['MÁQUINA DO VIDRO DA PORTA TRAS DIR', 'ELEVADOR DO VIDRO DA PORTA TRAS DIR'], 0.50, 0],
+        [['MÁQUINA DO VIDRO DA PORTA TRAS ESQ', 'ELEVADOR DO VIDRO DA PORTA TRAS ESQ'], 0.50, 0],
         ['PAINEL DIANTEIRO', 4.00, 4.00],
         ['PAINEL TABELIER', 6.00, 0],
         ['PAINEL TRASEIRO', 4.00, 4.00],
         ['PARABARRO DIANT DIR', 0.50, 0],
         ['PARABARRO DIANT ESQ', 0.50, 0],
+        ['PARABARRO TRAS DIR', 0.50, 0],
+        ['PARABARRO TRAS ESQ', 0.50, 0],
         ['PARABRISA', 2.00, 0],
         [['PARACHOQUE DIANT INTERNO', 'ALMA DO PARACHOQUE DIANTEIRO', 'VIGA DO PARACHOQUE DIANTEIRO'], 0.50, 0],
         ['PARACHOQUE DIANTEIRO', 1.00, 4.00],
@@ -6355,6 +6407,175 @@
             restaurarBotaoVozItem();
             alert('Não foi possível iniciar o microfone.');
         }
+    }
+
+    // ---- Perfil Hora Técnica: peças em cascata ----
+    // Ao marcar TROCA numa peça da lista, entram sozinhas (só com R&I, horas padrão) as peças que precisam sair junto.
+    // Ficam escondidas abaixo da peça lançada, no botão azul "Peças em Cascata"; podem ser marcadas ou excluídas depois.
+    const CASCATA_HORA_TECNICA = [
+        ['PORTA DIANTEIRA DIR', ['FORRO DA PORTA DIANTEIRA DIR', 'MÁQUINA DO VIDRO DA PORTA DIANT DIR', 'VIDRO DA PORTA DIANT DIR', 'ESPELHO RETROVISOR DIR']],
+        ['PORTA DIANTEIRA ESQ', ['FORRO DA PORTA DIANTEIRA ESQ', 'MÁQUINA DO VIDRO DA PORTA DIANT ESQ', 'VIDRO DA PORTA DIANT ESQ', 'ESPELHO RETROVISOR ESQ']],
+        ['PORTA TRASEIRA DIR', ['FORRO DA PORTA TRASEIRA DIR', 'MÁQUINA DO VIDRO DA PORTA TRAS DIR', 'VIDRO DA PORTA TRAS DIR']],
+        ['PORTA TRASEIRA ESQ', ['FORRO DA PORTA TRASEIRA ESQ', 'MÁQUINA DO VIDRO DA PORTA TRAS ESQ', 'VIDRO DA PORTA TRAS ESQ']],
+        ['PARALAMA DIANT DIR', ['FAROL DIREITO', 'PARABARRO DIANT DIR', 'PARACHOQUE DIANTEIRO']],
+        ['PARALAMA DIANT ESQ', ['FAROL ESQUERDO', 'PARABARRO DIANT ESQ', 'PARACHOQUE DIANTEIRO']],
+        ['LATERAL TRASEIRA DIREITA', ['LANTERNA TRASEIRA DIREITA', 'PARABARRO TRAS DIR', 'PARACHOQUE TRASEIRO']],
+        ['LATERAL TRASEIRA ESQUERDA', ['LANTERNA TRASEIRA ESQUERDA', 'PARABARRO TRAS ESQ', 'PARACHOQUE TRASEIRO']]
+    ];
+    let mapaCascata = null;
+
+    function garantirMapaCascata() {
+        if (mapaCascata) return;
+        mapaCascata = {};
+        CASCATA_HORA_TECNICA.forEach(function(e) {
+            const id = idPecaTempario(e[0]);
+            if (id !== null) mapaCascata[id] = e[1];
+        });
+    }
+
+    function linhasDoOrcamentoCascata() { return Array.prototype.slice.call(document.querySelectorAll('#tabelaPecas tbody tr')); }
+    function descricaoLinhaCascata(l) { const i = l.querySelector('input[type="text"]'); return i ? i.value.trim() : ''; }
+    function paisLinhaCascata(l) { return (l.dataset.cascataPais || '').split(' ').filter(Boolean); }
+    function filhasLinhaCascata(linha) {
+        const uid = linha.dataset.uid;
+        return uid ? linhasDoOrcamentoCascata().filter(function(l) { return paisLinhaCascata(l).indexOf(uid) !== -1; }) : [];
+    }
+    function estadoCascataLinha(l) {
+        const d = descricaoLinhaCascata(l);
+        const id = d ? idPecaTempario(d) : null;
+        return (id !== null ? id : '') + ':' + (opMarcadaSeguradora(l, 'troca') ? 1 : 0);
+    }
+
+    // Acha no orçamento a linha da mesma peça (nome igual ou equivalente)
+    function linhaComPecaCascata(nome) {
+        const chave = chaveItemOrcamento(nome);
+        const id = idPecaTempario(nome);
+        return linhasDoOrcamentoCascata().find(function(l) {
+            const d = descricaoLinhaCascata(l);
+            if (!d) return false;
+            return chaveItemOrcamento(d) === chave || (id !== null && idPecaTempario(d) === id);
+        }) || null;
+    }
+
+    function atualizarToggleCascata(linha) {
+        const qtd = filhasLinhaCascata(linha).length;
+        let b = linha.querySelector('.casc-toggle');
+        if (!b) {
+            if (!qtd) return;
+            const ops = linha.querySelector('.ops-seg');
+            if (!ops) return;
+            ops.insertAdjacentHTML('afterend',
+                '<button type="button" class="casc-toggle" aria-expanded="false" onclick="alternarCascata(this)">' +
+                '<span>Peças em Cascata</span>' +
+                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>' +
+                '</button>');
+            b = linha.querySelector('.casc-toggle');
+        }
+        b.classList.toggle('tem', qtd > 0);
+        if (!qtd) b.setAttribute('aria-expanded', 'false');
+    }
+
+    function alternarCascata(botao) {
+        const linha = botao.closest('tr');
+        const abrir = botao.getAttribute('aria-expanded') !== 'true';
+        botao.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+        filhasLinhaCascata(linha).forEach(function(l) { l.classList.toggle('casc-oculta', !abrir); });
+    }
+
+    // Tira uma peça-mãe da linha em cascata; sem nenhuma mãe sobrando, a linha sai (ou vira item comum se a oficina já mexeu nela)
+    function soltarLinhaCascata(l, uidPai, forcar) {
+        const restantes = paisLinhaCascata(l).filter(function(u) { return u !== uidPai; });
+        if (restantes.length) { l.dataset.cascataPais = restantes.join(' '); return; }
+        const mexeu = !forcar && ['troca', 'reparo', 'pintura'].some(function(op) { return opMarcadaSeguradora(l, op); });
+        if (mexeu) {
+            l.dataset.cascataPais = '';
+            l.classList.remove('linha-cascata', 'casc-oculta');
+        } else {
+            l.remove();
+        }
+    }
+
+    // Peça excluída: as peças em cascata dela saem junto (só ficam as que ainda dependem de outra peça lançada, ex.: o para-choque)
+    function removerCascataDoPai(linha) {
+        const uid = linha.dataset.uid;
+        if (!uid) return;
+        filhasLinhaCascata(linha).forEach(function(l) { soltarLinhaCascata(l, uid, true); });
+    }
+
+    function criarLinhaCascata(nome, uidPai, pai) {
+        adicionarLinha();
+        const tbody = document.querySelector('#tabelaPecas tbody');
+        const nova = tbody.lastElementChild;
+        let ref = pai;
+        while (ref.nextElementSibling && ref.nextElementSibling.classList.contains('linha-cascata')) ref = ref.nextElementSibling;
+        tbody.insertBefore(nova, ref.nextElementSibling);
+        const campo = nova.querySelector('input[type="text"]');
+        campo.value = nome;
+        campo.dataset.v = nome;
+        nova.dataset.cascataPais = uidPai;
+        nova.dataset.cascataEstado = ':0';
+        const bt = pai.querySelector('.casc-toggle');
+        nova.classList.add('linha-cascata');
+        nova.classList.toggle('casc-oculta', !(bt && bt.getAttribute('aria-expanded') === 'true'));
+        prepararLinhaSeguradora(nova);
+        const chkRI = nova.querySelector('input[name="ri"]');
+        if (chkRI) {
+            chkRI.checked = true;
+            sincronizarLinhaSeguradora(nova, chkRI);
+        }
+        return nova;
+    }
+
+    function aplicarCascataLinha(linha) {
+        if (!perfilSeguradoraAtivo() || !linha || linha.tagName !== 'TR') return;
+        // só roda quando a peça ou a Troca mudou (peça em cascata excluída pela oficina não volta sozinha)
+        const estado = estadoCascataLinha(linha);
+        if (linha.dataset.cascataEstado === estado) return;
+        linha.dataset.cascataEstado = estado;
+
+        garantirMapaCascata();
+        const desc = descricaoLinhaCascata(linha);
+        const id = desc ? idPecaTempario(desc) : null;
+        const nomes = (id !== null && mapaCascata[id] && opMarcadaSeguradora(linha, 'troca')) ? mapaCascata[id] : [];
+        const idsDesejados = nomes.map(function(n) { return idPecaTempario(n); });
+
+        // 1) sai o que não vale mais para esta peça
+        if (linha.dataset.uid) {
+            filhasLinhaCascata(linha).forEach(function(l) {
+                const idL = idPecaTempario(descricaoLinhaCascata(l));
+                if (idL !== null && idsDesejados.indexOf(idL) !== -1) return;
+                soltarLinhaCascata(l, linha.dataset.uid);
+            });
+        }
+
+        // 2) entra o que falta (peça que já está no orçamento não é repetida)
+        let mudou = false;
+        nomes.forEach(function(nome) {
+            if (!linha.dataset.uid) linha.dataset.uid = 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+            const existente = linhaComPecaCascata(nome);
+            if (existente) {
+                if (existente !== linha && existente.classList.contains('linha-cascata') && paisLinhaCascata(existente).indexOf(linha.dataset.uid) === -1) {
+                    existente.dataset.cascataPais = paisLinhaCascata(existente).concat(linha.dataset.uid).join(' ');
+                    mudou = true;
+                }
+                return;
+            }
+            criarLinhaCascata(nome, linha.dataset.uid, linha);
+            mudou = true;
+        });
+
+        atualizarToggleCascata(linha);
+        linhasDoOrcamentoCascata().forEach(function(l) { if (l !== linha && l.querySelector('.casc-toggle')) atualizarToggleCascata(l); });
+        calcularTotal();
+        if (mudou) autoSalvarOrcamentoTempoReal();
+    }
+
+    // Orçamento aberto do histórico: guarda o estado atual (para não recriar o que a oficina excluiu) e monta os botões
+    function restaurarCascataHistorico() {
+        garantirMapaCascata();
+        const linhas = linhasDoOrcamentoCascata();
+        linhas.forEach(function(l) { l.dataset.cascataEstado = estadoCascataLinha(l); });
+        linhas.forEach(atualizarToggleCascata);
     }
 
     // ---- Impede o mesmo item duas vezes no mesmo orçamento (digitado ou por voz) ----
