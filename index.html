@@ -2531,12 +2531,23 @@
                     <input type="text" id="cadClienteCpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" oninput="mascaraCpfCnpj(this)">
                 </div>
             </div>
+            <div class="form-row">
+                <div class="form-group half">
+                    <label for="cadClienteModelo">Modelo do veículo:</label>
+                    <input type="text" id="cadClienteModelo" placeholder="Ex: ONIX" autocomplete="off" oninput="this.value = this.value.toUpperCase();">
+                </div>
+                <div class="form-group half">
+                    <label for="cadClientePlaca">Placa:</label>
+                    <input type="text" id="cadClientePlaca" placeholder="ABC1234" maxlength="7" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7);">
+                </div>
+            </div>
             <button type="button" class="sio-btn sio-btn-primary" onclick="salvarClienteCadastro()">Salvar cliente</button>
             <button type="button" id="btnCancelarEdicaoCliente" class="sio-btn" style="display: none; margin-top: 10px;" onclick="cancelarEdicaoCliente()">Cancelar edição</button>
         </div>
 
         <div class="sio-card">
             <input type="text" id="filtroClientes" placeholder="Buscar por nome, telefone ou CPF..." oninput="renderizarListaClientes()">
+            <button type="button" class="sio-btn sio-btn-soft" style="margin-top: 10px;" onclick="exportarClientesCSV()">Exportar clientes (CSV)</button>
         </div>
 
         <div id="listaClientes" class="hist-lista"></div>
@@ -4546,6 +4557,8 @@
         document.getElementById('cadClienteNome').value = '';
         document.getElementById('cadClienteTelefone').value = '';
         document.getElementById('cadClienteCpf').value = '';
+        document.getElementById('cadClienteModelo').value = '';
+        document.getElementById('cadClientePlaca').value = '';
         document.getElementById('tituloFormCliente').innerText = 'Novo cliente';
         document.getElementById('btnCancelarEdicaoCliente').style.display = 'none';
     }
@@ -4554,6 +4567,8 @@
         const nome = document.getElementById('cadClienteNome').value.trim().toUpperCase();
         const telefone = document.getElementById('cadClienteTelefone').value.trim();
         const cpf = document.getElementById('cadClienteCpf').value.trim();
+        const modelo = document.getElementById('cadClienteModelo').value.trim().toUpperCase();
+        const placa = document.getElementById('cadClientePlaca').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
         if (!nome) {
             alert("Atenção: preencha o Nome do cliente.");
             document.getElementById('cadClienteNome').focus();
@@ -4573,8 +4588,10 @@
             cliente.nome = nome;
             cliente.telefone = telefone;
             cliente.cpf = cpf;
+            cliente.modelo = modelo;
+            cliente.placa = placa;
         } else {
-            cliente = { id: new Date().getTime(), nome: nome, telefone: telefone, cpf: cpf };
+            cliente = { id: new Date().getTime(), nome: nome, telefone: telefone, cpf: cpf, modelo: modelo, placa: placa };
             lista.push(cliente);
         }
         salvarClientes(lista);
@@ -4590,6 +4607,8 @@
         document.getElementById('cadClienteNome').value = cliente.nome || '';
         document.getElementById('cadClienteTelefone').value = String(cliente.telefone || '').replace(/\D/g, '').substring(0, 11);
         document.getElementById('cadClienteCpf').value = cliente.cpf || '';
+        document.getElementById('cadClienteModelo').value = cliente.modelo || '';
+        document.getElementById('cadClientePlaca').value = cliente.placa || '';
         document.getElementById('tituloFormCliente').innerText = 'Editar cliente';
         document.getElementById('btnCancelarEdicaoCliente').style.display = 'flex';
         document.getElementById('cadClienteNome').focus();
@@ -4607,6 +4626,38 @@
             });
         }
         renderizarListaClientes();
+    }
+
+    // Exporta todo o cadastro de clientes em CSV (UTF-8 com BOM, separador ";" para abrir direto no Excel em português)
+    function exportarClientesCSV() {
+        const lista = lerClientes().slice().sort(function(a, b) { return (a.nome || '').localeCompare(b.nome || ''); });
+        if (lista.length === 0) {
+            alert("Não há clientes cadastrados para exportar.");
+            return;
+        }
+        const celula = function(v) {
+            let t = (v === undefined || v === null) ? '' : String(v);
+            if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+            return '"' + t.replace(/"/g, '""') + '"';
+        };
+        const linhas = [['Nome', 'Telefone', 'CPF', 'Modelo do veículo', 'Placa']];
+        lista.forEach(function(c) {
+            linhas.push([c.nome, c.telefone, c.cpf, c.modelo, c.placa]);
+        });
+        const csv = '\uFEFF' + linhas.map(function(l) { return l.map(celula).join(';'); }).join('\r\n');
+        const hoje = new Date();
+        const dd = String(hoje.getDate()).padStart(2, '0');
+        const mm = String(hoje.getMonth() + 1).padStart(2, '0');
+        const nomeArquivo = 'clientes_' + hoje.getFullYear() + '-' + mm + '-' + dd + '.csv';
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = nomeArquivo;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
     }
 
     function renderizarListaClientes() {
@@ -4634,6 +4685,8 @@
                     <div class="hist-top"><b>${escapeHtml(c.nome)}</b></div>
                     <div class="hist-cliente">Telefone: ${escapeHtml(c.telefone || '-')}</div>
                     <div class="hist-cliente">CPF: ${escapeHtml(c.cpf || '-')}</div>
+                    <div class="hist-cliente">Modelo do veículo: ${escapeHtml(c.modelo || '-')}</div>
+                    <div class="hist-cliente">Placa: ${escapeHtml(c.placa || '-')}</div>
                     <div class="hist-bottom">
                         <span></span>
                         <div class="hist-acoes">
