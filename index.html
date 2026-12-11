@@ -1948,8 +1948,12 @@
         .ag-dia {
             height: 40px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: #f1f5f9;
             color: #1e293b; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
-            -webkit-tap-highlight-color: transparent;
+            -webkit-tap-highlight-color: transparent; position: relative;
         }
+        .ag-contagem { position: absolute; top: 2px; right: 2px; display: flex; gap: 2px; pointer-events: none; }
+        .ag-contagem b { font-size: 9px; line-height: 1; font-weight: 800; background: #fff; border: 1px solid; border-radius: 999px; padding: 2px 3px; }
+        .ag-contagem .ag-e { color: var(--btn-azul); border-color: var(--btn-azul); }
+        .ag-contagem .ag-s { color: #16a34a; border-color: #16a34a; }
         .ag-dia.ag-hoje { border-color: #94a3b8; }
         .ag-dia.ag-tem { background: #e6f1fb; background: color-mix(in srgb, var(--btn-azul) 16%, #fff); color: var(--btn-azul); }
         .ag-dia.ag-entrada, .ag-dia.ag-ini, .ag-dia.ag-fim { background: var(--btn-azul); color: #fff; }
@@ -2640,6 +2644,7 @@ body.sio-menu-aberto{overflow:hidden}
             <div class="ag-legenda">
                 <span><i style="background: var(--btn-azul);"></i>Entrada do veículo</span>
                 <span><i style="background: #cfe2f4;"></i>Veículo na oficina</span>
+                <span>E = entradas no dia · S = saídas previstas no dia</span>
             </div>
         </div>
         <div id="agLista"></div>
@@ -4756,7 +4761,7 @@ body.sio-menu-aberto{overflow:hidden}
         if (modal && modal.style.display === 'block') renderizarAgenda();
     };
 
-    function agMontarCalendario(mes, classeFn, acao) {
+    function agMontarCalendario(mes, classeFn, acao, mapa) {
         const ano = mes.getFullYear();
         const m = mes.getMonth();
         const vazios = new Date(ano, m, 1).getDay();
@@ -4765,7 +4770,16 @@ body.sio-menu-aberto{overflow:hidden}
         for (let i = 0; i < vazios; i++) h += '<span></span>';
         for (let d = 1; d <= total; d++) {
             const iso = ano + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
-            h += '<button type="button" class="ag-dia' + classeFn(iso) + '" onclick="' + acao + '(\'' + iso + '\')">' + d + '</button>';
+            let badges = '';
+            if (mapa) {
+                const info = mapa[iso];
+                if (info) {
+                    if (info.entradas > 0) badges += '<b class="ag-e">' + info.entradas + 'E</b>';
+                    if (info.saidas > 0) badges += '<b class="ag-s">' + info.saidas + 'S</b>';
+                }
+            }
+            if (badges) badges = '<span class="ag-contagem">' + badges + '</span>';
+            h += '<button type="button" class="ag-dia' + classeFn(iso) + '" onclick="' + acao + '(\'' + iso + '\')">' + d + badges + '</button>';
         }
         return h + '</div>';
     }
@@ -4780,9 +4794,10 @@ body.sio-menu-aberto{overflow:hidden}
             for (let n = 0; n < 400; n++) {
                 const iso = agIso(d);
                 if (iso > fim) break;
-                if (!mapa[iso]) mapa[iso] = { entradas: 0, itens: [] };
+                if (!mapa[iso]) mapa[iso] = { entradas: 0, saidas: 0, itens: [] };
                 mapa[iso].itens.push(a);
                 if (iso === a.dataEntrada) mapa[iso].entradas++;
+                if (iso === a.dataSaida) mapa[iso].saidas++;
                 d.setDate(d.getDate() + 1);
             }
         });
@@ -4823,7 +4838,7 @@ body.sio-menu-aberto{overflow:hidden}
             if (iso === hoje) c += ' ag-hoje';
             if (iso === agendaDiaSel) c += ' ag-sel';
             return c;
-        }, 'agSelecionarDia');
+        }, 'agSelecionarDia', mapa);
         document.getElementById('agAviso').style.display = agendaErro ? 'block' : 'none';
 
         const box = document.getElementById('agLista');
