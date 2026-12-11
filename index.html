@@ -355,6 +355,77 @@
             }
         }
 
+        // Agenda de veículos: oficinas/UID/agendamentos (tempo real)
+        window.pararMonitorAgenda = function() {
+            if (window.monitorAgendaUnsub) {
+                try { window.monitorAgendaUnsub(); } catch (e) {}
+                window.monitorAgendaUnsub = null;
+            }
+            if (window.atualizarAgendaSio) window.atualizarAgendaSio([]);
+        };
+
+        function iniciarMonitorAgenda(uid) {
+            window.pararMonitorAgenda();
+            try {
+                window.monitorAgendaUnsub = onSnapshot(collection(db, "oficinas", uid, "agendamentos"), (snap) => {
+                    const lista = [];
+                    snap.forEach(d => lista.push(Object.assign({}, d.data() || {}, { id: d.id })));
+                    if (window.atualizarAgendaSio) window.atualizarAgendaSio(lista);
+                }, (err) => {
+                    console.warn("Agenda indisponível:", err);
+                    if (window.atualizarAgendaSio) window.atualizarAgendaSio([], true);
+                });
+            } catch (e) {
+                console.warn("Não foi possível iniciar a agenda:", e);
+            }
+        }
+
+        window.salvarAgendamentoNuvem = function(ag) {
+            if (!window.usuarioFirebaseId) return Promise.reject(new Error("Sem login."));
+            return setDoc(doc(db, "oficinas", window.usuarioFirebaseId, "agendamentos", String(ag.id)), ag);
+        };
+        window.excluirAgendamentoNuvem = function(id) {
+            if (!window.usuarioFirebaseId) return Promise.reject(new Error("Sem login."));
+            return deleteDoc(doc(db, "oficinas", window.usuarioFirebaseId, "agendamentos", String(id)));
+        };
+
+        // Chat SIO: respostas automáticas publicadas pelo painel de assinatura (coleção "respostasAutomaticas")
+        window.pararMonitorChatSio = function() {
+            if (window.monitorChatSioUnsub) {
+                try { window.monitorChatSioUnsub(); } catch (e) {}
+                window.monitorChatSioUnsub = null;
+            }
+            if (window.atualizarChatSio) window.atualizarChatSio([]);
+        };
+
+        function iniciarMonitorChatSio() {
+            window.pararMonitorChatSio();
+            try {
+                window.monitorChatSioUnsub = onSnapshot(collection(db, "respostasAutomaticas"), (snap) => {
+                    const lista = [];
+                    snap.forEach(d => {
+                        const r = d.data() || {};
+                        lista.push({
+                            id: d.id,
+                            tipo: String(r.tipo || 'pergunta'),
+                            pergunta: String(r.pergunta || ''),
+                            palavrasChave: String(r.palavrasChave || ''),
+                            resposta: String(r.resposta || ''),
+                            ordem: Number(r.ordem) || 0,
+                            criadoEm: Number(r.criadoEm) || 0,
+                            atualizadoEm: Number(r.atualizadoEm) || 0
+                        });
+                    });
+                    if (window.atualizarChatSio) window.atualizarChatSio(lista);
+                }, (err) => {
+                    console.warn("Chat SIO indisponível:", err);
+                    if (window.atualizarChatSio) window.atualizarChatSio([]);
+                });
+            } catch (e) {
+                console.warn("Não foi possível iniciar o chat do SIO:", e);
+            }
+        }
+
         // Monitor de autenticação e inadimplência
         onAuthStateChanged(auth, async (user) => {
             const telaLogin = document.getElementById('telaLoginFirebase');
@@ -401,10 +472,14 @@
                 if (window.aoMudarUsuario) window.aoMudarUsuario();
                 mostrarAvisoVencimento(dadosLicenca);
                 iniciarMonitorNotificacoes();
+                iniciarMonitorAgenda(user.uid);
+                iniciarMonitorChatSio();
             } else {
                 window.usuarioFirebaseId = null;
                 window.encerrarMonitorDispositivo();
                 window.pararMonitorNotificacoes();
+                window.pararMonitorAgenda();
+                window.pararMonitorChatSio();
                 document.getElementById('avisoVencimento').style.display = 'none';
                 telaLogin.style.display = 'flex';
                 if (window.aoMudarUsuario) window.aoMudarUsuario();
@@ -1859,6 +1934,52 @@
         body.perfil-mecanica .checkboxes-row-mobile .checkbox-item-mobile:nth-child(3) { display: none !important; }
         .nav-btn .nav-ico { font-size: 24px; line-height: 1; }
 
+        /* ---- Agenda de veículos e Chat SIO ---- */
+        .ag-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+        .ag-nav b { font-size: 16px; color: #1e293b; }
+        .ag-nav button {
+            width: 38px; height: 38px; border-radius: 50%; border: 1px solid #dbe3ec; background: #fff;
+            font-size: 22px; line-height: 1; color: #475569; cursor: pointer; padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .ag-sem, .ag-grade { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+        .ag-sem span { text-align: center; font-size: 11px; font-weight: 700; color: #94a3b8; padding-bottom: 4px; }
+        .ag-dia {
+            height: 40px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: #f1f5f9;
+            color: #1e293b; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .ag-dia.ag-hoje { border-color: #94a3b8; }
+        .ag-dia.ag-tem { background: #e6f1fb; background: color-mix(in srgb, var(--primary-color) 16%, #fff); color: var(--primary-color); }
+        .ag-dia.ag-entrada, .ag-dia.ag-ini, .ag-dia.ag-fim { background: var(--primary-color); color: #fff; }
+        .ag-dia.ag-meio { background: #dbeafe; background: color-mix(in srgb, var(--primary-color) 24%, #fff); color: var(--primary-color); }
+        .ag-dia.ag-sel { outline: 2px solid #f59e0b; outline-offset: 1px; }
+        .ag-legenda { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 12px; color: #64748b; }
+        .ag-legenda i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 5px; vertical-align: -1px; }
+        .ag-sel-info { display: flex; gap: 10px; margin-top: 12px; }
+        .ag-sel-info > div { flex: 1; background: #f1f5f9; border-radius: 12px; padding: 8px 10px; }
+        .ag-sel-info span { display: block; font-size: 11px; color: #64748b; }
+        .ag-sel-info b { font-size: 15px; color: #0f172a; }
+        .ag-dica { margin: 10px 0 0; font-size: 12px; color: #64748b; }
+        .ag-resumo div { font-size: 14px; color: #334155; margin-bottom: 4px; }
+        .ag-resumo b { color: #0f172a; }
+        .ag-badge { flex: none; font-size: 11px; font-weight: 700; border-radius: 8px; padding: 2px 8px; background: #e6f1fb; color: var(--primary-color); }
+        .ag-badge.ag-b-in { background: #dcfce7; color: #166534; }
+        .ag-badge.ag-b-out { background: #ffedd5; color: #9a4b00; }
+        .ag-titulo-dia { font-size: 14px; font-weight: 700; color: #1e293b; margin: 0 2px 8px; }
+        .chat-msgs { height: 42vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 2px; }
+        .chat-bolha { max-width: 86%; padding: 9px 12px; border-radius: 14px; font-size: 14px; line-height: 1.45; word-wrap: break-word; overflow-wrap: anywhere; }
+        .chat-sio { align-self: flex-start; background: #fff; color: #1e293b; box-shadow: 0 1px 2px rgba(15, 23, 42, .06); }
+        .chat-eu { align-self: flex-end; background: var(--primary-color); color: #fff; }
+        .chat-sug { display: flex; flex-wrap: wrap; gap: 6px; max-height: 104px; overflow-y: auto; margin: 10px 0; }
+        .chat-chip {
+            border: 1px solid #dbe3ec; background: #fff; border-radius: 16px; padding: 6px 11px; font-family: inherit;
+            font-size: 13px; font-weight: 600; color: var(--primary-color); cursor: pointer; text-align: left;
+        }
+        .chat-linha { display: flex; gap: 8px; }
+        .chat-linha input { flex: 1; min-width: 0; }
+        .chat-linha .sio-btn { width: auto; flex: none; padding: 0 16px; }
+
         /* ---- Notificações do SIO: ícone "i" no canto superior direito ---- */
         .top-bar { position: relative; }
         .btn-notif-sio {
@@ -1994,6 +2115,7 @@
         <div id="containerBtnChecklistDinamico"><button type="button" class="nav-btn" onclick="abrirChecklist()"><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4V3h6v1"/><path d="M9 13l2.2 2.2L15.5 11"/></svg></span><span>Checklist</span></button></div>
         <button type="button" class="nav-btn" onclick="abrirFaturamento()"><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M21 20H3"/></svg></span><span>Faturamento</span></button>
         <button type="button" class="nav-btn" onclick="abrirConfigOficina()"><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span><span>Config</span></button>
+        <button type="button" class="nav-btn" onclick="abrirChatSio()"><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M9.5 10a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.8-1.1 1.6"/><circle cx="12" cy="16.6" r=".6" fill="currentColor"/></svg></span><span>Ajuda</span></button>
         <button type="button" id="btnNotificacoesSio" class="btn-notif-sio" onclick="abrirNotificacoesSio()" aria-label="Notificações do SIO"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><line x1="12" y1="11" x2="12" y2="16.5"/><circle cx="12" cy="7.6" r="0.6" fill="currentColor"/></svg><span id="badgeNotificacoesSio" class="notif-badge">0</span></button>
     </div>
 
@@ -2091,6 +2213,8 @@
                 </div>
             </div>
         </fieldset>
+
+        <button type="button" onclick="abrirAgendarOrcamento()" style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 48px; margin: 4px 0 14px; padding: 0 8px; border-radius: 12px; border: 1px solid var(--primary-color); background: var(--primary-color); color: #fff; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width: 19px; height: 19px; flex: none;"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>Agendar</button>
 
         <fieldset>
             <legend>Peça / Serviço</legend>
@@ -2465,10 +2589,108 @@
         </div>
 
         <button type="button" class="sio-btn sio-btn-soft" style="margin-bottom: 10px;" onclick="abrirClientes()">Cadastro de Clientes</button>
+        <button type="button" class="sio-btn sio-btn-soft" style="margin-bottom: 10px;" onclick="abrirAgendaVeiculos()">Agenda de veículos</button>
         <button type="button" class="sio-btn sio-btn-soft" style="margin-bottom: 10px;" onclick="abrirAutopecas()">Autopeças (cotação)</button>
         <button type="button" id="btnMaoDeObraConfig" class="sio-btn sio-btn-soft" style="margin-bottom: 10px;" onclick="abrirMaoDeObra()">Mão de obra</button>
         <button type="button" class="sio-btn sio-btn-primary" onclick="salvarConfigOficina()">Salvar Configurações</button>
         <button type="button" class="sio-btn sio-btn-danger" style="margin-top: 10px;" onclick="if (confirm('Deseja sair da conta?')) { fecharConfigOficina(); sairFirebase(); }">Sair da conta</button>
+    </div>
+</div>
+
+<!-- Modal Agenda de veículos -->
+<div id="modalAgendaVeiculos" class="modal">
+    <div class="modal-content modal-sio">
+        <div class="modal-head">
+            <h2>Agenda de veículos</h2>
+            <span class="close" onclick="fecharAgendaVeiculos()">&times;</span>
+        </div>
+        <button type="button" class="sio-btn sio-btn-primary" style="margin-bottom: 14px;" onclick="abrirAgendamentoLivre()">+ Agendamento livre</button>
+        <div id="agAviso" class="sio-card" style="display: none; color: #b42318; font-size: 13px;">Não foi possível carregar a agenda. Verifique a conexão e se as regras do Firestore já incluem a coleção de agendamentos.</div>
+        <div class="sio-card">
+            <div class="ag-nav">
+                <button type="button" onclick="agNavegar(-1)" aria-label="Mês anterior">&lsaquo;</button>
+                <b id="agTituloMes"></b>
+                <button type="button" onclick="agNavegar(1)" aria-label="Próximo mês">&rsaquo;</button>
+            </div>
+            <div id="agCalendario"></div>
+            <div class="ag-legenda">
+                <span><i style="background: var(--primary-color);"></i>Entrada do veículo</span>
+                <span><i style="background: #cfe2f4;"></i>Veículo na oficina</span>
+            </div>
+        </div>
+        <div id="agLista"></div>
+    </div>
+</div>
+
+<!-- Modal Agendar veículo (a partir do orçamento, reagendar ou agendamento livre) -->
+<div id="modalAgendar" class="modal">
+    <div class="modal-content modal-sio">
+        <div class="modal-head">
+            <h2 id="tituloAgendar">Agendar veículo</h2>
+            <span class="close" onclick="fecharAgendar()">&times;</span>
+        </div>
+
+        <div class="sio-card" id="agBlocoResumo">
+            <div class="sio-card-title">Dados do agendamento</div>
+            <div id="agResumo" class="ag-resumo"></div>
+        </div>
+
+        <div class="sio-card" id="agBlocoLivre" style="display: none;">
+            <div class="sio-card-title">Cliente e veículo</div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="agLivreCliente">Cliente:</label>
+                    <input type="text" id="agLivreCliente" placeholder="Nome completo" oninput="this.value = this.value.toUpperCase();">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group half">
+                    <label for="agLivreTelefone">Telefone:</label>
+                    <input type="tel" id="agLivreTelefone" inputmode="numeric" maxlength="11" placeholder="DDD + número" oninput="this.value = this.value.replace(/\D/g, '').substring(0, 11);">
+                </div>
+                <div class="form-group half">
+                    <label for="agLivrePlaca">Placa:</label>
+                    <input type="text" id="agLivrePlaca" maxlength="7" autocomplete="off" placeholder="ABC1234" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '');">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="agLivreVeiculo">Veículo:</label>
+                    <input type="text" id="agLivreVeiculo" placeholder="Ex: ONIX" oninput="this.value = this.value.toUpperCase();">
+                </div>
+            </div>
+        </div>
+
+        <div class="sio-card">
+            <div class="sio-card-title">Data de entrada e previsão de saída</div>
+            <div class="ag-nav">
+                <button type="button" onclick="agSelNavegar(-1)" aria-label="Mês anterior">&lsaquo;</button>
+                <b id="agSelTituloMes"></b>
+                <button type="button" onclick="agSelNavegar(1)" aria-label="Próximo mês">&rsaquo;</button>
+            </div>
+            <div id="agSelCalendario"></div>
+            <div id="agSelInfo"></div>
+            <p class="ag-dica">Toque primeiro no dia de entrada e depois no dia da previsão de saída.</p>
+        </div>
+
+        <button type="button" class="sio-btn sio-btn-primary" onclick="agConfirmar()">Confirmar agendamento</button>
+        <button type="button" id="btnAgExcluir" class="sio-btn sio-btn-danger" style="display: none; margin-top: 10px;" onclick="agExcluirDoModal()">Apagar agendamento</button>
+    </div>
+</div>
+
+<!-- Modal Chat SIO -->
+<div id="modalChatSio" class="modal">
+    <div class="modal-content modal-sio">
+        <div class="modal-head">
+            <h2>Chat SIO</h2>
+            <span class="close" onclick="fecharChatSio()">&times;</span>
+        </div>
+        <div id="chatSioMsgs" class="chat-msgs"></div>
+        <div id="chatSioSugestoes" class="chat-sug"></div>
+        <div class="chat-linha">
+            <input type="text" id="chatSioInput" maxlength="300" placeholder="Escreva sua dúvida..." autocomplete="off" onkeydown="if (event.key === 'Enter') { event.preventDefault(); enviarChatSio(); }">
+            <button type="button" class="sio-btn sio-btn-primary" onclick="enviarChatSio()">Enviar</button>
+        </div>
     </div>
 </div>
 
@@ -2700,7 +2922,7 @@
 
     // Chamado sempre que o usuário entra ou sai: limpa a tela e carrega os dados da conta atual
     function aoMudarUsuario() {
-        ['modalChecklist', 'modalFaturamento', 'modalSenhaFat', 'modalConfigOficina', 'modalHistorico', 'modalClientes', 'modalNotificacoesSio', 'modalAutopecas', 'modalCotacaoWhatsApp', 'modalMaoDeObra'].forEach(id => {
+        ['modalChecklist', 'modalFaturamento', 'modalSenhaFat', 'modalConfigOficina', 'modalHistorico', 'modalClientes', 'modalNotificacoesSio', 'modalAutopecas', 'modalCotacaoWhatsApp', 'modalMaoDeObra', 'modalAgendaVeiculos', 'modalAgendar', 'modalChatSio'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.style.display = 'none';
         });
@@ -2718,6 +2940,7 @@
         calcularTotal();
         atualizarBotaoChecklistDinamico();
         if (window.atualizarIconeNotificacoesSio) window.atualizarIconeNotificacoesSio();
+        if (window.resetarChatSio) window.resetarChatSio();
     }
     window.aoMudarUsuario = aoMudarUsuario;
 
@@ -4480,6 +4703,405 @@
         document.getElementById('modalNotificacoesSio').style.display = 'block';
     }
     function fecharNotificacoesSio() { document.getElementById('modalNotificacoesSio').style.display = 'none'; }
+    // ---- Agenda de veículos (oficinas/UID/agendamentos, em tempo real) ----
+    let agendaLista = [];
+    let agendaErro = false;
+    let agendaMes = null;          // primeiro dia do mês exibido na agenda
+    let agendaDiaSel = '';         // dia (AAAA-MM-DD) escolhido na agenda
+    let agendandoAtual = null;     // agendamento aberto no modal de datas
+    let agSelMes = null;
+    let agSelEntrada = '';
+    let agSelSaida = '';
+    const MESES_AGENDA = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+
+    function agIso(d) {
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function agHoje() { return agIso(new Date()); }
+    function agBR(iso) { return iso ? iso.split('-').reverse().join('/') : ''; }
+    function agIsoParaData(iso) {
+        const p = iso.split('-');
+        return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    }
+
+    // Recebe a lista atualizada do Firebase
+    window.atualizarAgendaSio = function(lista, erro) {
+        agendaLista = Array.isArray(lista) ? lista : [];
+        agendaErro = !!erro;
+        const modal = document.getElementById('modalAgendaVeiculos');
+        if (modal && modal.style.display === 'block') renderizarAgenda();
+    };
+
+    function agMontarCalendario(mes, classeFn, acao) {
+        const ano = mes.getFullYear();
+        const m = mes.getMonth();
+        const vazios = new Date(ano, m, 1).getDay();
+        const total = new Date(ano, m + 1, 0).getDate();
+        let h = '<div class="ag-sem">' + ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(function(x) { return '<span>' + x + '</span>'; }).join('') + '</div><div class="ag-grade">';
+        for (let i = 0; i < vazios; i++) h += '<span></span>';
+        for (let d = 1; d <= total; d++) {
+            const iso = ano + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+            h += '<button type="button" class="ag-dia' + classeFn(iso) + '" onclick="' + acao + '(\'' + iso + '\')">' + d + '</button>';
+        }
+        return h + '</div>';
+    }
+
+    // Mapa dia -> veículos que entram ou estão na oficina nesse dia
+    function agMapaDias() {
+        const mapa = {};
+        agendaLista.forEach(function(a) {
+            if (!a.dataEntrada) return;
+            const fim = (a.dataSaida && a.dataSaida >= a.dataEntrada) ? a.dataSaida : a.dataEntrada;
+            const d = agIsoParaData(a.dataEntrada);
+            for (let n = 0; n < 400; n++) {
+                const iso = agIso(d);
+                if (iso > fim) break;
+                if (!mapa[iso]) mapa[iso] = { entradas: 0, itens: [] };
+                mapa[iso].itens.push(a);
+                if (iso === a.dataEntrada) mapa[iso].entradas++;
+                d.setDate(d.getDate() + 1);
+            }
+        });
+        return mapa;
+    }
+
+    function abrirAgendaVeiculos() {
+        const h = new Date();
+        agendaMes = new Date(h.getFullYear(), h.getMonth(), 1);
+        agendaDiaSel = agMapaDias()[agHoje()] ? agHoje() : '';
+        renderizarAgenda();
+        document.getElementById('modalAgendaVeiculos').style.display = 'block';
+    }
+    function fecharAgendaVeiculos() { document.getElementById('modalAgendaVeiculos').style.display = 'none'; }
+
+    function agNavegar(dir) {
+        agendaMes = new Date(agendaMes.getFullYear(), agendaMes.getMonth() + dir, 1);
+        renderizarAgenda();
+    }
+    function agSelecionarDia(iso) {
+        agendaDiaSel = iso;
+        renderizarAgenda();
+    }
+
+    function renderizarAgenda() {
+        if (!agendaMes) {
+            const h = new Date();
+            agendaMes = new Date(h.getFullYear(), h.getMonth(), 1);
+        }
+        const mapa = agMapaDias();
+        const hoje = agHoje();
+        document.getElementById('agTituloMes').textContent = MESES_AGENDA[agendaMes.getMonth()] + ' ' + agendaMes.getFullYear();
+        document.getElementById('agCalendario').innerHTML = agMontarCalendario(agendaMes, function(iso) {
+            const info = mapa[iso];
+            let c = '';
+            if (info) c += ' ag-tem';
+            if (info && info.entradas > 0) c += ' ag-entrada';
+            if (iso === hoje) c += ' ag-hoje';
+            if (iso === agendaDiaSel) c += ' ag-sel';
+            return c;
+        }, 'agSelecionarDia');
+        document.getElementById('agAviso').style.display = agendaErro ? 'block' : 'none';
+
+        const box = document.getElementById('agLista');
+        if (!agendaDiaSel) {
+            box.innerHTML = '<div class="notif-vazio">Toque em um dia marcado para ver os veículos agendados.</div>';
+            return;
+        }
+        const info = mapa[agendaDiaSel];
+        if (!info) {
+            box.innerHTML = '<div class="notif-vazio">Nenhum veículo agendado em ' + agBR(agendaDiaSel) + '.</div>';
+            return;
+        }
+        const itens = info.itens.slice().sort(function(a, b) {
+            const ea = a.dataEntrada === agendaDiaSel ? 0 : 1;
+            const eb = b.dataEntrada === agendaDiaSel ? 0 : 1;
+            return ea - eb || String(a.cliente).localeCompare(String(b.cliente));
+        });
+        box.innerHTML = '<div class="ag-titulo-dia">Veículos em ' + agBR(agendaDiaSel) + ' (' + itens.length + ')</div>' + itens.map(function(a) {
+            let rotulo = 'Na oficina';
+            let cls = '';
+            if (a.dataEntrada === agendaDiaSel && (a.dataSaida || a.dataEntrada) === agendaDiaSel) { rotulo = 'Entrada e saída'; cls = ' ag-b-in'; }
+            else if (a.dataEntrada === agendaDiaSel) { rotulo = 'Entrada'; cls = ' ag-b-in'; }
+            else if (a.dataSaida === agendaDiaSel) { rotulo = 'Saída prevista'; cls = ' ag-b-out'; }
+            const origem = a.tipo === 'livre'
+                ? 'Agendamento livre'
+                : escapeHtml(a.documento || 'ORÇAMENTO') + (a.numOrcamento ? ' nº ' + escapeHtml(a.numOrcamento) : '');
+            return '<div class="sio-card card-historico-item">' +
+                '<div class="hist-top"><b>' + escapeHtml(a.cliente) + '</b><span class="ag-badge' + cls + '">' + rotulo + '</span></div>' +
+                '<div class="hist-modelo">' + escapeHtml(a.veiculo) + (a.placa ? ' · ' + escapeHtml(a.placa) : '') + '</div>' +
+                '<div class="hist-cliente">' + (a.telefone ? escapeHtml(a.telefone) + ' · ' : '') + origem + '</div>' +
+                '<div class="hist-cliente">Entrada: <b>' + agBR(a.dataEntrada) + '</b> · Saída prevista: <b>' + agBR(a.dataSaida) + '</b></div>' +
+                '<div class="hist-bottom"><span></span><div class="hist-acoes">' +
+                '<button type="button" class="hist-btn hist-btn-primary" data-id="' + escapeHtml(a.id) + '" onclick="agReagendar(this.dataset.id)">Reagendar</button>' +
+                '<button type="button" class="hist-btn hist-btn-danger" data-id="' + escapeHtml(a.id) + '" onclick="agApagar(this.dataset.id)">Apagar</button>' +
+                '</div></div></div>';
+        }).join('');
+    }
+
+    function agReagendar(id) {
+        const a = agendaLista.find(function(x) { return String(x.id) === String(id); });
+        if (a) agAbrirModal(Object.assign({}, a));
+    }
+
+    function agApagar(id) {
+        const a = agendaLista.find(function(x) { return String(x.id) === String(id); });
+        if (!a) return;
+        if (!confirm('Apagar o agendamento de ' + a.cliente + ' (' + a.veiculo + ')?')) return;
+        agExcluirNaNuvem(a.id);
+    }
+
+    function agExcluirNaNuvem(id) {
+        if (!window.excluirAgendamentoNuvem) { alert('Agenda indisponível no momento.'); return; }
+        window.excluirAgendamentoNuvem(id).catch(function(err) {
+            alert('Não foi possível apagar o agendamento: ' + (err && err.message ? err.message : err));
+        });
+    }
+
+    // Agendamento livre: cliente sem orçamento que vai deixar o carro para orçar na hora
+    function abrirAgendamentoLivre() {
+        agAbrirModal({ tipo: 'livre', id: null, cliente: '', telefone: '', veiculo: '', placa: '', dataEntrada: '', dataSaida: '' });
+    }
+
+    // Botão "Agendar" da tela principal: leva cliente, veículo e nº do orçamento para a agenda
+    function abrirAgendarOrcamento() {
+        if (!window.usuarioFirebaseId) { alert('Entre na sua conta para usar a agenda de veículos.'); return; }
+        const cliente = document.getElementById('cliente').value.trim().toUpperCase();
+        const veiculo = document.getElementById('veiculo').value.trim().toUpperCase();
+        if (!cliente || !veiculo) {
+            alert('Preencha o nome do cliente e o veículo antes de agendar.');
+            document.getElementById(!cliente ? 'cliente' : 'veiculo').focus();
+            return;
+        }
+        const orcId = String(document.getElementById('orcamentoIdAtivo').value || '');
+        const num = String(document.getElementById('numOrcamento').value || '').trim();
+        const existente = agendaLista.find(function(a) {
+            return a.tipo === 'orcamento' && ((orcId && String(a.orcamentoId) === orcId) || (num && String(a.numOrcamento) === num));
+        });
+        agAbrirModal({
+            tipo: 'orcamento',
+            id: existente ? existente.id : null,
+            orcamentoId: orcId,
+            numOrcamento: num,
+            documento: document.getElementById('tipoDocumento').value,
+            cliente: cliente,
+            telefone: document.getElementById('telefone').value,
+            veiculo: veiculo,
+            placa: document.getElementById('placa').value.trim().toUpperCase(),
+            dataEntrada: existente ? existente.dataEntrada : '',
+            dataSaida: existente ? existente.dataSaida : '',
+            criadoEm: existente ? existente.criadoEm : 0
+        });
+    }
+
+    function agAbrirModal(ag) {
+        agendandoAtual = ag;
+        agSelEntrada = ag.dataEntrada || '';
+        agSelSaida = ag.dataSaida || '';
+        const base = agSelEntrada ? agIsoParaData(agSelEntrada) : new Date();
+        agSelMes = new Date(base.getFullYear(), base.getMonth(), 1);
+        const livre = ag.tipo === 'livre';
+        document.getElementById('tituloAgendar').textContent = ag.id ? 'Reagendar veículo' : (livre ? 'Agendamento livre' : 'Agendar veículo');
+        document.getElementById('agBlocoLivre').style.display = livre ? 'block' : 'none';
+        document.getElementById('agBlocoResumo').style.display = livre ? 'none' : 'block';
+        if (livre) {
+            document.getElementById('agLivreCliente').value = ag.cliente || '';
+            document.getElementById('agLivreTelefone').value = ag.telefone || '';
+            document.getElementById('agLivrePlaca').value = ag.placa || '';
+            document.getElementById('agLivreVeiculo').value = ag.veiculo || '';
+        } else {
+            document.getElementById('agResumo').innerHTML =
+                '<div>Cliente: <b>' + escapeHtml(ag.cliente) + '</b></div>' +
+                (ag.telefone ? '<div>Telefone: <b>' + escapeHtml(ag.telefone) + '</b></div>' : '') +
+                '<div>Veículo: <b>' + escapeHtml(ag.veiculo) + (ag.placa ? ' · ' + escapeHtml(ag.placa) : '') + '</b></div>' +
+                '<div>' + escapeHtml(ag.documento || 'ORÇAMENTO') + ': <b>' + (ag.numOrcamento ? 'nº ' + escapeHtml(ag.numOrcamento) : 'sem número') + '</b></div>';
+        }
+        document.getElementById('btnAgExcluir').style.display = ag.id ? 'flex' : 'none';
+        renderizarSelecaoAgenda();
+        document.getElementById('modalAgendar').style.display = 'block';
+    }
+    function fecharAgendar() {
+        document.getElementById('modalAgendar').style.display = 'none';
+        agendandoAtual = null;
+    }
+
+    function agSelNavegar(dir) {
+        agSelMes = new Date(agSelMes.getFullYear(), agSelMes.getMonth() + dir, 1);
+        renderizarSelecaoAgenda();
+    }
+    // 1º toque = entrada; 2º toque = previsão de saída (um novo toque depois disso recomeça)
+    function agSelClicarDia(iso) {
+        if (!agSelEntrada || (agSelEntrada && agSelSaida)) {
+            agSelEntrada = iso;
+            agSelSaida = '';
+        } else if (iso < agSelEntrada) {
+            agSelEntrada = iso;
+        } else {
+            agSelSaida = iso;
+        }
+        renderizarSelecaoAgenda();
+    }
+    function renderizarSelecaoAgenda() {
+        const hoje = agHoje();
+        document.getElementById('agSelTituloMes').textContent = MESES_AGENDA[agSelMes.getMonth()] + ' ' + agSelMes.getFullYear();
+        document.getElementById('agSelCalendario').innerHTML = agMontarCalendario(agSelMes, function(iso) {
+            let c = '';
+            if (agSelEntrada && agSelSaida && iso > agSelEntrada && iso < agSelSaida) c += ' ag-meio';
+            if (iso === agSelEntrada) c += ' ag-ini';
+            if (iso === agSelSaida) c += ' ag-fim';
+            if (iso === hoje) c += ' ag-hoje';
+            return c;
+        }, 'agSelClicarDia');
+        document.getElementById('agSelInfo').innerHTML =
+            '<div class="ag-sel-info">' +
+            '<div><span>Entrada</span><b>' + (agSelEntrada ? agBR(agSelEntrada) : '—') + '</b></div>' +
+            '<div><span>Previsão de saída</span><b>' + (agSelSaida ? agBR(agSelSaida) : '—') + '</b></div>' +
+            '</div>';
+    }
+
+    function agConfirmar() {
+        const a = agendandoAtual;
+        if (!a) return;
+        let cliente = a.cliente, telefone = a.telefone, veiculo = a.veiculo, placa = a.placa;
+        if (a.tipo === 'livre') {
+            cliente = document.getElementById('agLivreCliente').value.trim().toUpperCase();
+            telefone = document.getElementById('agLivreTelefone').value;
+            veiculo = document.getElementById('agLivreVeiculo').value.trim().toUpperCase();
+            placa = document.getElementById('agLivrePlaca').value.trim().toUpperCase();
+            if (!cliente || !veiculo) { alert('Informe o nome do cliente e o veículo.'); return; }
+        }
+        if (!agSelEntrada) { alert('Marque no calendário a data de entrada do veículo.'); return; }
+        if (!agSelSaida) { alert('Marque no calendário a previsão de saída do veículo.'); return; }
+        if (!window.salvarAgendamentoNuvem) { alert('Agenda indisponível no momento.'); return; }
+        const agora = Date.now();
+        const reg = {
+            id: String(a.id || agora),
+            tipo: a.tipo,
+            orcamentoId: String(a.orcamentoId || ''),
+            numOrcamento: String(a.numOrcamento || ''),
+            documento: String(a.documento || ''),
+            cliente: cliente || '',
+            telefone: telefone || '',
+            veiculo: veiculo || '',
+            placa: placa || '',
+            dataEntrada: agSelEntrada,
+            dataSaida: agSelSaida,
+            criadoEm: Number(a.criadoEm) || agora,
+            atualizadoEm: agora
+        };
+        const agendaAberta = document.getElementById('modalAgendaVeiculos').style.display === 'block';
+        fecharAgendar();
+        window.salvarAgendamentoNuvem(reg).catch(function(err) {
+            alert('Não foi possível salvar o agendamento: ' + (err && err.message ? err.message : err));
+        });
+        if (agendaAberta) {
+            const d = agIsoParaData(reg.dataEntrada);
+            agendaMes = new Date(d.getFullYear(), d.getMonth(), 1);
+            agendaDiaSel = reg.dataEntrada;
+            renderizarAgenda();
+        } else {
+            alert('Veículo agendado!\nEntrada: ' + agBR(reg.dataEntrada) + '\nSaída prevista: ' + agBR(reg.dataSaida));
+        }
+    }
+
+    function agExcluirDoModal() {
+        const a = agendandoAtual;
+        if (!a || !a.id) return;
+        if (!confirm('Apagar o agendamento de ' + a.cliente + ' (' + a.veiculo + ')?')) return;
+        fecharAgendar();
+        agExcluirNaNuvem(a.id);
+    }
+
+    // ---- Chat SIO: respostas automáticas escritas no painel de assinatura (coleção "respostasAutomaticas") ----
+    let chatSioRespostas = [];
+    let chatSioMensagens = [];
+    const CHAT_SIO_BOAS_VINDAS = 'Olá! Sou o assistente do SIO. Toque em uma dúvida abaixo ou escreva a sua pergunta.';
+    const CHAT_SIO_PADRAO = 'Não encontrei uma resposta automática para essa dúvida. Toque em uma das perguntas sugeridas ou tente escrever de outra forma.';
+    const CHAT_SIO_IGNORAR = ['para', 'como', 'que', 'com', 'uma', 'uns', 'umas', 'por', 'dos', 'das', 'nos', 'nas', 'meu', 'minha', 'meus', 'minhas', 'qual', 'quais', 'onde', 'quando', 'posso', 'fazer', 'tenho', 'quero', 'preciso', 'esta', 'esse', 'essa', 'isso', 'sobre', 'mais', 'muito'];
+
+    window.atualizarChatSio = function(lista) {
+        chatSioRespostas = Array.isArray(lista) ? lista : [];
+        const modal = document.getElementById('modalChatSio');
+        if (modal && modal.style.display === 'block') renderizarSugestoesChatSio();
+    };
+    window.resetarChatSio = function() { chatSioMensagens = []; };
+
+    function chatSioNormalizar(t) {
+        return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    function chatSioTokens(t) {
+        return chatSioNormalizar(t).split(' ').filter(function(x) { return x.length >= 3 && CHAT_SIO_IGNORAR.indexOf(x) === -1; });
+    }
+    function chatSioPerguntas() {
+        return chatSioRespostas.filter(function(r) { return r.tipo === 'pergunta' && r.pergunta && r.resposta; })
+            .sort(function(a, b) { return (a.ordem || 0) - (b.ordem || 0) || (a.criadoEm || 0) - (b.criadoEm || 0); });
+    }
+    function chatSioEspecial(tipo, padrao) {
+        const lista = chatSioRespostas.filter(function(r) { return r.tipo === tipo && r.resposta; })
+            .sort(function(a, b) { return (b.atualizadoEm || 0) - (a.atualizadoEm || 0); });
+        return lista.length ? lista[0].resposta : padrao;
+    }
+
+    function chatSioPontuar(textoNorm, tokens, item) {
+        let pts = 0;
+        const cx = ' ' + textoNorm + ' ';
+        String(item.palavrasChave || '').split(/[,;\n]/).map(chatSioNormalizar).filter(Boolean).forEach(function(k) {
+            if (cx.indexOf(' ' + k + ' ') !== -1) pts += 4 + k.split(' ').length - 1;
+        });
+        const alvo = chatSioTokens(item.pergunta + ' ' + (item.palavrasChave || ''));
+        tokens.forEach(function(t) {
+            if (alvo.some(function(a) { return a === t || (a.length >= 5 && t.length >= 5 && a.substring(0, 5) === t.substring(0, 5)); })) pts += 2;
+        });
+        return pts;
+    }
+    function chatSioResponder(texto) {
+        const norm = chatSioNormalizar(texto);
+        const tokens = chatSioTokens(texto);
+        let melhor = null;
+        let melhorPts = 0;
+        chatSioPerguntas().forEach(function(item) {
+            const pts = chatSioPontuar(norm, tokens, item);
+            if (pts > melhorPts) { melhorPts = pts; melhor = item; }
+        });
+        return (melhor && melhorPts >= 2) ? melhor.resposta : chatSioEspecial('padrao', CHAT_SIO_PADRAO);
+    }
+
+    function chatSioAdicionar(de, texto) { chatSioMensagens.push({ de: de, texto: texto }); }
+    function renderizarChatSio() {
+        const box = document.getElementById('chatSioMsgs');
+        box.innerHTML = chatSioMensagens.map(function(m) {
+            return '<div class="chat-bolha ' + (m.de === 'eu' ? 'chat-eu' : 'chat-sio') + '">' + escapeHtml(m.texto).replace(/\n/g, '<br>') + '</div>';
+        }).join('');
+        box.scrollTop = box.scrollHeight;
+    }
+    function renderizarSugestoesChatSio() {
+        document.getElementById('chatSioSugestoes').innerHTML = chatSioPerguntas().map(function(r) {
+            return '<button type="button" class="chat-chip" data-id="' + escapeHtml(r.id) + '" onclick="perguntaSugeridaChatSio(this.dataset.id)">' + escapeHtml(r.pergunta) + '</button>';
+        }).join('');
+    }
+    function abrirChatSio() {
+        if (!chatSioMensagens.length) chatSioAdicionar('sio', chatSioEspecial('boasvindas', CHAT_SIO_BOAS_VINDAS));
+        renderizarChatSio();
+        renderizarSugestoesChatSio();
+        document.getElementById('modalChatSio').style.display = 'block';
+    }
+    function fecharChatSio() { document.getElementById('modalChatSio').style.display = 'none'; }
+    function enviarChatSio() {
+        const campo = document.getElementById('chatSioInput');
+        const texto = campo.value.trim();
+        if (!texto) return;
+        campo.value = '';
+        chatSioAdicionar('eu', texto);
+        chatSioAdicionar('sio', chatSioResponder(texto));
+        renderizarChatSio();
+    }
+    function perguntaSugeridaChatSio(id) {
+        const r = chatSioRespostas.find(function(x) { return x.id === id; });
+        if (!r) return;
+        chatSioAdicionar('eu', r.pergunta);
+        chatSioAdicionar('sio', r.resposta);
+        renderizarChatSio();
+    }
+
     // ---- Cadastro de clientes (nome, telefone e CPF) ----
     let clienteEditandoId = null;
 
