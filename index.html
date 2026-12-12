@@ -62,7 +62,7 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-analytics.js";
         import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-        import { getFirestore, doc, getDoc, getDocs, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getFirestore, doc, getDoc, getDocs, setDoc, deleteDoc, collection, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
         // =========================================================================
         // CONFIGURAÇÃO DO FIREBASE
@@ -94,18 +94,37 @@
         window.firebaseDb = db;
         window.firebaseAnalytics = analytics;
 
-        // Baixa os orçamentos da nuvem da conta logada e mescla no armazenamento local DESSA conta
+        // Baixa os orçamentos da nuvem da conta logada e mescla no armazenamento local DESSA conta.
+        // Na primeira vez neste aparelho baixa tudo; depois, só os alterados desde a última
+        // sincronização (margem de 24h para aparelhos com relógios diferentes).
         async function sincronizarOrcamentosDaNuvem(uid) {
             try {
-                const snap = await getDocs(collection(db, "oficinas", uid, "orcamentos"));
                 const chave = "orcamentos_sistema__" + uid;
                 let local = [];
                 try { local = JSON.parse(localStorage.getItem(chave)) || []; } catch (e) { local = []; }
+                const chaveSync = "sio_ultimo_sync_orcamentos__" + uid;
+                let ultimoSync = 0;
+                try { ultimoSync = Number(localStorage.getItem(chaveSync)) || 0; } catch (e) {}
+                const colRef = collection(db, "oficinas", uid, "orcamentos");
+                const consulta = (ultimoSync > 0 && local.length > 0)
+                    ? query(colRef, where("atualizadoEm", ">", ultimoSync - 86400000))
+                    : colRef;
+                const snap = await getDocs(consulta);
                 const posicao = new Map(local.map((o, i) => [o.id, i]));
                 const paraEnviar = [];
+                const baixados = new Map();
+                const excluidos = new Set();
+                let maiorAtualizadoEm = ultimoSync;
                 snap.forEach(d => {
                     const o = d.data();
                     if (!o || o.id === undefined) return;
+                    baixados.set(o.id, Number(o.atualizadoEm) || 0);
+                    if ((Number(o.atualizadoEm) || 0) > maiorAtualizadoEm) maiorAtualizadoEm = Number(o.atualizadoEm);
+                    if (o.excluido) {
+                        // Excluído em outro aparelho: remove a cópia local
+                        excluidos.add(o.id);
+                        return;
+                    }
                     if (!posicao.has(o.id)) {
                         local.push(o);
                         return;
@@ -121,11 +140,33 @@
                         paraEnviar.push(local[i]);
                     }
                 });
+                if (excluidos.size) local = local.filter(o => !excluidos.has(o.id));
                 local.sort((a, b) => (a.id || 0) - (b.id || 0));
                 localStorage.setItem(chave, JSON.stringify(local));
+                try { localStorage.setItem(chaveSync, String(maiorAtualizadoEm)); } catch (e) {}
                 await Promise.all(paraEnviar.map(o =>
                     setDoc(doc(db, "oficinas", uid, "orcamentos", String(o.id)), o).catch(err => console.error("Erro ao reenviar orçamento:", err))
                 ));
+                // Reenvia orçamentos editados neste aparelho cujo envio não foi confirmado
+                // (ex.: aplicativo fechado antes do envio agrupado)
+                const chavePendentes = "sio_pendentes_nuvem__" + uid;
+                let pendentes = [];
+                try { pendentes = JSON.parse(localStorage.getItem(chavePendentes)) || []; } catch (e) {}
+                if (pendentes.length) {
+                    const restantes = [];
+                    for (const id of pendentes) {
+                        const o = local.find(x => x.id === id);
+                        if (!o) continue; // excluído localmente: descarta
+                        if ((Number(o.atualizadoEm) || 0) < (baixados.get(id) || 0)) continue; // nuvem tem versão mais nova
+                        try {
+                            await setDoc(doc(db, "oficinas", uid, "orcamentos", String(o.id)), o);
+                        } catch (err) {
+                            console.error("Erro ao reenviar orçamento pendente:", err);
+                            restantes.push(id);
+                        }
+                    }
+                    try { localStorage.setItem(chavePendentes, JSON.stringify(restantes)); } catch (e) {}
+                }
             } catch (e) {
                 console.error("Erro ao carregar dados da nuvem:", e);
             }
@@ -221,11 +262,24 @@
                 const chave = "clientes_sistema__" + uid;
                 let local = [];
                 try { local = JSON.parse(localStorage.getItem(chave)) || []; } catch (e) { local = []; }
-                const ids = new Set(local.map(c => c.id));
+                const posicao = new Map(local.map((c, i) => [c.id, i]));
+                const excluidos = new Set();
                 snap.forEach(d => {
                     const c = d.data();
-                    if (c && c.id !== undefined && !ids.has(c.id)) local.push(c);
+                    if (!c || c.id === undefined) return;
+                    if (c.excluido) {
+                        // Excluído em outro aparelho: remove a cópia local
+                        excluidos.add(c.id);
+                        return;
+                    }
+                    if (!posicao.has(c.id)) {
+                        local.push(c);
+                        return;
+                    }
+                    const i = posicao.get(c.id);
+                    if ((Number(c.atualizadoEm) || 0) > (Number(local[i].atualizadoEm) || 0)) local[i] = c;
                 });
+                if (excluidos.size) local = local.filter(c => !excluidos.has(c.id));
                 localStorage.setItem(chave, JSON.stringify(local));
             } catch (e) {
                 console.error("Erro ao carregar clientes da nuvem:", e);
@@ -2077,8 +2131,16 @@ body.sio-menu-aberto{overflow:hidden}
 .oleo-card{max-width:640px;margin:0 auto;background:#f8fafc;border-radius:18px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
 .oleo-topo{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.oleo-topo h2{margin:0;color:#1e293b;font-size:20px}.oleo-topo p{margin:5px 0 0;color:#64748b;font-size:13px;line-height:1.4}
 .oleo-fechar{border:0;background:#e2e8f0;width:36px;height:36px;border-radius:50%;font-size:22px;cursor:pointer;flex:0 0 auto}
-.oleo-item{display:block;width:100%;text-align:left;border:1px solid #e2e8f0;background:#fff;border-radius:14px;padding:14px;margin-top:10px;cursor:pointer;font-family:inherit}
-.oleo-item:active{background:#eff6ff}.oleo-linha{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.oleo-cliente{font-weight:700;color:#0f172a}.oleo-dados{color:#475569;font-size:13px;margin-top:4px;line-height:1.45}.oleo-status{flex:0 0 auto;font-size:11px;font-weight:700;border-radius:999px;padding:4px 8px;background:#e2e8f0;color:#475569}.oleo-status.devido{background:#fee2e2;color:#b91c1c}.oleo-status.nove{background:#ffedd5;color:#c2410c}.oleo-status.aguardando{background:#dbeafe;color:#1d4ed8}
+.oleo-item{display:block;width:100%;text-align:left;border:1px solid #e2e8f0;background:#fff;border-radius:14px;padding:14px;margin-top:10px;cursor:pointer;font-family:inherit;box-sizing:border-box}
+.oleo-item:active{background:#eff6ff}.oleo-linha{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.oleo-cliente{font-weight:700;color:#0f172a}.oleo-dados{color:#475569;font-size:13px;margin-top:4px;line-height:1.45}.oleo-status{flex:0 0 auto;font-size:11px;font-weight:700;border-radius:999px;padding:4px 8px;background:#e2e8f0;color:#475569}.oleo-status.devido,.oleo-status.nove{background:#dcfce7;color:#15803d}.oleo-status.aguardando,.oleo-status.substituido{background:#e2e8f0;color:#64748b}
+.oleo-item.devido,.oleo-item.nove{background:#f0fdf4;border-color:#22c55e}
+.oleo-item.aguardando,.oleo-item.substituido,.oleo-item.aguardando9,.oleo-item.avisado{background:#f1f5f9;border-color:#e2e8f0;opacity:.65;cursor:default}
+.oleo-item.aguardando .oleo-cliente,.oleo-item.substituido .oleo-cliente,.oleo-item.aguardando9 .oleo-cliente,.oleo-item.avisado .oleo-cliente{color:#64748b}
+.oleo-item.aguardando .oleo-dados,.oleo-item.substituido .oleo-dados,.oleo-item.aguardando9 .oleo-dados,.oleo-item.avisado .oleo-dados{color:#94a3b8}
+.oleo-status.aguardando9,.oleo-status.avisado{background:#e2e8f0;color:#64748b}
+.oleo-confirmar{display:block;width:100%;margin-top:10px;padding:11px;border:1px solid #22c55e;border-radius:10px;background:#22c55e;color:#fff;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit}
+.oleo-reenviar{display:block;width:100%;margin-top:10px;padding:11px;border:1px solid #22c55e;border-radius:10px;background:#fff;color:#15803d;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit}
+.oleo-contador{font-weight:700}
 .oleo-vazio{text-align:center;color:#64748b;padding:28px 12px;font-size:14px;line-height:1.5}
 </style>
 </head>
@@ -2236,7 +2298,7 @@ body.sio-menu-aberto{overflow:hidden}
                 </div>
                 <div class="form-group third">
                     <label for="data">Data:</label>
-                    <input type="date" id="data" onchange="autoSalvarOrcamentoTempoReal();">
+                    <input type="date" id="data" readonly tabindex="-1" title="Data automática — não pode ser alterada">
                     <input type="hidden" id="dataOS">
                 </div>
                 <div class="form-group third">
@@ -2454,7 +2516,7 @@ body.sio-menu-aberto{overflow:hidden}
                     <input type="file" accept="image/*" capture="environment" id="inputCameraVeiculo" style="display:none;" onchange="adicionarFotosVeiculo(event)">
                     <input type="file" accept="image/*" multiple id="inputFotosVeiculo" style="display:none;" onchange="adicionarFotosVeiculo(event)">
                     <div id="listaFotosVeiculo" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px;"></div>
-                    <p id="infoFotosVeiculo" style="font-size: 10px; color: #888; text-align: center; margin: 6px 0 0;">As fotos não são salvas: aparecem apenas no PDF do checklist.</p>
+                    <p id="infoFotosVeiculo" style="font-size: 10px; color: #888; text-align: center; margin: 6px 0 0;">As fotos ficam salvas neste aparelho por 90 dias e aparecem no PDF do checklist.</p>
                 </div>
 
                 <!-- PASSO 4: FORMULÁRIO -->
@@ -3341,7 +3403,7 @@ body.sio-menu-aberto{overflow:hidden}
         // Os dados de cada conta são carregados por aoMudarUsuario(), quando o login é confirmado
         const dataInput = document.getElementById('data');
         if (dataInput && !dataInput.value) {
-            dataInput.valueAsDate = new Date();
+            dataInput.value = dataLocalHoje();
         }
 
         calcularTotal();
@@ -3413,7 +3475,7 @@ body.sio-menu-aberto{overflow:hidden}
     function reiniciarFormulario(salvar) {
         document.getElementById('orcamentoForm').reset();
         document.getElementById('dataOS').value = '';
-        document.getElementById('data').valueAsDate = new Date();
+        document.getElementById('data').value = dataLocalHoje();
         gerarNumeroOrcamento();
 
         const tbody = document.querySelector('#tabelaPecas tbody');
@@ -3633,6 +3695,7 @@ body.sio-menu-aberto{overflow:hidden}
             totalPecas: document.getElementById('lblTotalPecas').innerText,
             totalMO: document.getElementById('lblTotalMO').innerText,
             checklistVinculado: checklistAntigo,
+            oleoAviso: existente ? existente.oleoAviso : undefined,
             itens: Array.from(document.querySelectorAll('#tabelaPecas tbody tr')).map(linha => {
                 const desc = linha.querySelector('input[type="text"]').value.trim().toUpperCase();
                 if (!desc) return null;
@@ -3695,7 +3758,80 @@ body.sio-menu-aberto{overflow:hidden}
         return { ok: faltando.length === 0, faltando: faltando, primeiro: primeiro };
     }
 
-    function autoSalvarOrcamentoTempoReal() {
+    // Envio agrupado para a nuvem: espera 2s após a última edição para gravar uma vez só,
+    // em vez de gravar a cada tecla digitada. O salvamento local continua imediato.
+    // Os ids aguardando confirmação ficam registrados para reenvio na próxima abertura,
+    // caso o aplicativo feche antes do envio.
+    let envioNuvemPendente = null; // { uid, orcamento, timer, resolvers }
+
+    function chavePendentesNuvem(uid) { return 'sio_pendentes_nuvem__' + uid; }
+    function lerPendentesNuvem(uid) {
+        try { return JSON.parse(localStorage.getItem(chavePendentesNuvem(uid))) || []; } catch (e) { return []; }
+    }
+    function marcarPendenteNuvem(uid, id) {
+        const lista = lerPendentesNuvem(uid);
+        if (!lista.includes(id)) {
+            lista.push(id);
+            try { localStorage.setItem(chavePendentesNuvem(uid), JSON.stringify(lista)); } catch (e) {}
+        }
+    }
+    function limparPendenteNuvem(uid, id) {
+        const lista = lerPendentesNuvem(uid).filter(x => x !== id);
+        try { localStorage.setItem(chavePendentesNuvem(uid), JSON.stringify(lista)); } catch (e) {}
+    }
+
+    function agendarEnvioOrcamentoNuvem(orcamento, imediato) {
+        const uid = window.usuarioFirebaseId;
+        marcarPendenteNuvem(uid, orcamento.id);
+        if (!envioNuvemPendente || envioNuvemPendente.uid !== uid || envioNuvemPendente.orcamento.id !== orcamento.id) {
+            // Outro orçamento estava aguardando envio: envia ele agora
+            if (envioNuvemPendente) dispararEnvioOrcamentoNuvem();
+            envioNuvemPendente = { uid: uid, orcamento: orcamento, timer: null, resolvers: [] };
+        } else {
+            envioNuvemPendente.orcamento = orcamento;
+        }
+        const promessa = new Promise(resolve => envioNuvemPendente.resolvers.push(resolve));
+        if (envioNuvemPendente.timer) clearTimeout(envioNuvemPendente.timer);
+        if (imediato) {
+            dispararEnvioOrcamentoNuvem();
+        } else {
+            envioNuvemPendente.timer = setTimeout(dispararEnvioOrcamentoNuvem, 2000);
+        }
+        return promessa;
+    }
+
+    function dispararEnvioOrcamentoNuvem() {
+        const pendente = envioNuvemPendente;
+        if (!pendente) return;
+        envioNuvemPendente = null;
+        if (pendente.timer) clearTimeout(pendente.timer);
+        const concluir = function(resultado) { pendente.resolvers.forEach(r => r(resultado)); };
+        // Se o orçamento foi excluído localmente enquanto aguardava, não recria na nuvem
+        const aindaExiste = lerHistorico().some(o => o.id === pendente.orcamento.id);
+        if (!aindaExiste) {
+            limparPendenteNuvem(pendente.uid, pendente.orcamento.id);
+            concluir({ ok: true });
+            return;
+        }
+        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then(({ doc, setDoc }) => {
+            const docRef = doc(window.firebaseDb, "oficinas", pendente.uid, "orcamentos", String(pendente.orcamento.id));
+            return setDoc(docRef, pendente.orcamento).then(() => {
+                limparPendenteNuvem(pendente.uid, pendente.orcamento.id);
+                concluir({ ok: true });
+            });
+        }).catch(err => {
+            console.error("Erro ao sincronizar com Firestore:", err);
+            concluir({ ok: false, erro: err });
+        });
+    }
+
+    // Ao sair ou minimizar o aplicativo, envia na hora o que estiver aguardando
+    document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'hidden') dispararEnvioOrcamentoNuvem();
+    });
+    window.addEventListener('pagehide', dispararEnvioOrcamentoNuvem);
+
+    function autoSalvarOrcamentoTempoReal(imediato) {
         atualizarStatusTela();
         if (!window.usuarioFirebaseId) return;
         if (!validarOrcamentoParaSalvar().ok) return;
@@ -3734,14 +3870,7 @@ body.sio-menu-aberto{overflow:hidden}
 
         let promessaNuvem = null;
         if (window.usuarioFirebaseId && window.firebaseDb) {
-            const uidAtual = window.usuarioFirebaseId;
-            promessaNuvem = import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then(({ doc, setDoc }) => {
-                const docRef = doc(window.firebaseDb, "oficinas", uidAtual, "orcamentos", String(orcamento.id));
-                return setDoc(docRef, orcamento).then(() => ({ ok: true }));
-            }).catch(err => {
-                console.error("Erro ao sincronizar com Firestore:", err);
-                return { ok: false, erro: err };
-            });
+            promessaNuvem = agendarEnvioOrcamentoNuvem(orcamento, imediato);
             reservarNumeroOrcamentoNaNuvem(orcamento, numeroAnterior);
         }
         return promessaNuvem;
@@ -3820,7 +3949,7 @@ body.sio-menu-aberto{overflow:hidden}
             return;
         }
 
-        const resultadoNuvem = await autoSalvarOrcamentoTempoReal();
+        const resultadoNuvem = await autoSalvarOrcamentoTempoReal(true);
         if (resultadoNuvem && resultadoNuvem.ok) {
             alert("✅ Salvo com sucesso no dispositivo e na nuvem!");
         } else {
@@ -4362,11 +4491,14 @@ body.sio-menu-aberto{overflow:hidden}
 
             if (window.usuarioFirebaseId && window.firebaseDb) {
                 const uidAtual = window.usuarioFirebaseId;
-                import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then(({ doc, deleteDoc }) => {
+                import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then(({ doc, setDoc }) => {
+                    // Marcador de excluído: os outros aparelhos removem a cópia local ao sincronizar
                     const docRef = doc(window.firebaseDb, "oficinas", uidAtual, "orcamentos", String(id));
-                    deleteDoc(docRef).catch(err => console.error("Erro ao excluir no Firestore:", err));
+                    setDoc(docRef, { id: id, excluido: true, atualizadoEm: Date.now() })
+                        .catch(err => console.error("Erro ao excluir no Firestore:", err));
                 });
             }
+            excluirFotosChecklistLocal(id);
 
             renderizarTabelaHistorico();
         }
@@ -4388,7 +4520,7 @@ body.sio-menu-aberto{overflow:hidden}
             document.getElementById('cor').value = orc.cor || '';
             document.getElementById('km').value = orc.km || '';
             document.getElementById('combustivel').value = orc.combustivel || '1/2';
-            document.getElementById('data').value = orc.data || '';
+            document.getElementById('data').value = orc.data || dataLocalHoje();
             document.getElementById('dataOS').value = orc.dataOS || '';
             document.getElementById('observacoes').value = orc.observacoes || '';
 
@@ -5168,6 +5300,7 @@ body.sio-menu-aberto{overflow:hidden}
     function enviarClienteParaNuvem(cliente) {
         if (!window.usuarioFirebaseId || !window.firebaseDb) return;
         const uidAtual = window.usuarioFirebaseId;
+        cliente.atualizadoEm = Date.now();
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then(({ doc, setDoc }) => {
             setDoc(doc(window.firebaseDb, "oficinas", uidAtual, "clientes", String(cliente.id)), cliente)
                 .catch(err => console.error("Erro ao sincronizar cliente:", err));
@@ -5326,8 +5459,10 @@ body.sio-menu-aberto{overflow:hidden}
         if (clienteEditandoId === id) cancelarEdicaoCliente();
         if (window.usuarioFirebaseId && window.firebaseDb) {
             const uidAtual = window.usuarioFirebaseId;
-            import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then(({ doc, deleteDoc }) => {
-                deleteDoc(doc(window.firebaseDb, "oficinas", uidAtual, "clientes", String(id)))
+            import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then(({ doc, setDoc }) => {
+                // Marcador de excluído: os outros aparelhos removem a cópia local ao sincronizar
+                setDoc(doc(window.firebaseDb, "oficinas", uidAtual, "clientes", String(id)),
+                    { id: id, excluido: true, atualizadoEm: Date.now() })
                     .catch(err => console.error("Erro ao excluir cliente na nuvem:", err));
             });
         }
@@ -6420,6 +6555,7 @@ body.sio-menu-aberto{overflow:hidden}
 
     function abrirChecklist() {
         limparFotosVeiculoChecklist();
+        limparFotosAntigasLocal();
         autoSalvarOrcamentoTempoReal();
         if (!document.getElementById('orcamentoIdAtivo').value) {
             const v = validarOrcamentoParaSalvar();
@@ -6472,8 +6608,14 @@ body.sio-menu-aberto{overflow:hidden}
             } else {
                 avariasRegistradas = { frente: [], lado_direito: [], lado_esquerdo: [], traseira: [], cima: [] };
             }
+            const chk = orc.checklistVinculado || {};
+            document.getElementById('chkFormKm').value = chk.km || '';
+            document.getElementById('chkFormComb').value = chk.combustivel || '';
+            document.getElementById('chkFormObs').value = chk.observacoes || '';
+            if (chk.modelo) document.getElementById('chkModelo').value = chk.modelo;
             redesenharPontosAvarias();
         }
+        carregarFotosChecklistLocal(id);
     }
 
     function mudarPassoChecklist(passo) {
@@ -6609,10 +6751,20 @@ body.sio-menu-aberto{overflow:hidden}
         if (orc) {
             orc.checklistVinculado = {
                 totalAvarias: contarTotalAvarias(),
-                avarias: JSON.parse(JSON.stringify(avariasRegistradas))
+                avarias: JSON.parse(JSON.stringify(avariasRegistradas)),
+                modelo: document.getElementById('chkModelo').value,
+                km: document.getElementById('chkFormKm').value,
+                combustivel: document.getElementById('chkFormComb').value,
+                observacoes: document.getElementById('chkFormObs').value
             };
+            orc.atualizadoEm = Date.now();
             salvarHistorico(historico);
             atualizarBotaoChecklistDinamico();
+            // Sobe para a nuvem junto com o orçamento (envio agrupado).
+            // As fotos do checklist não vão para a nuvem: ficam só neste aparelho.
+            if (window.usuarioFirebaseId && window.firebaseDb) {
+                agendarEnvioOrcamentoNuvem(orc, false);
+            }
         }
     }
 
@@ -6622,8 +6774,76 @@ body.sio-menu-aberto{overflow:hidden}
         if (fechar === true) fecharChecklist();
     }
 
-    // ---- Fotos do veículo (aba Fotos): ficam só na memória e entram apenas no PDF do checklist ----
+    // ---- Fotos do veículo (aba Fotos): salvas apenas neste aparelho (IndexedDB), por orçamento,
+    // por 90 dias, e entram no PDF do checklist. Não vão para a nuvem, para não consumir a cota gratuita.
     let fotosVeiculoChecklist = [];
+    let fotosChecklistVersao = 0;
+    let limpezaFotosFeita = false;
+
+    function chaveFotosChecklist(orcId) {
+        return (window.usuarioFirebaseId || 'sem-login') + ':' + orcId;
+    }
+    function abrirBancoFotos() {
+        return new Promise(function(resolve, reject) {
+            const req = indexedDB.open('sio_fotos_checklist', 1);
+            req.onupgradeneeded = function() { req.result.createObjectStore('fotos', { keyPath: 'chave' }); };
+            req.onsuccess = function() { resolve(req.result); };
+            req.onerror = function() { reject(req.error); };
+        });
+    }
+    function persistirFotosChecklistLocal() {
+        const orcId = document.getElementById('chkSeletorOrcamento').value;
+        if (!orcId) return;
+        fotosChecklistVersao++;
+        const registro = { chave: chaveFotosChecklist(orcId), orcamentoId: String(orcId), fotos: fotosVeiculoChecklist.slice(), salvoEm: Date.now() };
+        abrirBancoFotos().then(function(db) {
+            const store = db.transaction('fotos', 'readwrite').objectStore('fotos');
+            if (registro.fotos.length) store.put(registro);
+            else store.delete(registro.chave);
+        }).catch(function(err) { console.error('Erro ao salvar fotos no aparelho:', err); });
+    }
+    function carregarFotosChecklistLocal(orcId) {
+        const versao = fotosChecklistVersao;
+        abrirBancoFotos().then(function(db) {
+            return new Promise(function(resolve) {
+                const req = db.transaction('fotos', 'readonly').objectStore('fotos').get(chaveFotosChecklist(orcId));
+                req.onsuccess = function() { resolve(req.result || null); };
+                req.onerror = function() { resolve(null); };
+            });
+        }).then(function(registro) {
+            if (document.getElementById('chkSeletorOrcamento').value !== String(orcId)) return;
+            const salvas = (registro && Array.isArray(registro.fotos)) ? registro.fotos : [];
+            if (fotosChecklistVersao !== versao && fotosVeiculoChecklist.length) {
+                // Foto adicionada enquanto carregava: junta as salvas com as novas
+                const datas = new Set(salvas.map(f => f.data));
+                fotosVeiculoChecklist = salvas.concat(fotosVeiculoChecklist.filter(f => !datas.has(f.data)));
+                renderizarFotosVeiculoChecklist();
+                persistirFotosChecklistLocal();
+                return;
+            }
+            fotosVeiculoChecklist = salvas;
+            renderizarFotosVeiculoChecklist();
+        }).catch(function(err) { console.error('Erro ao carregar fotos do aparelho:', err); });
+    }
+    function excluirFotosChecklistLocal(orcId) {
+        abrirBancoFotos().then(function(db) {
+            db.transaction('fotos', 'readwrite').objectStore('fotos').delete(chaveFotosChecklist(orcId));
+        }).catch(function() {});
+    }
+    function limparFotosAntigasLocal() {
+        if (limpezaFotosFeita) return;
+        limpezaFotosFeita = true;
+        const limite = Date.now() - 90 * 86400000;
+        abrirBancoFotos().then(function(db) {
+            const req = db.transaction('fotos', 'readwrite').objectStore('fotos').openCursor();
+            req.onsuccess = function() {
+                const cursor = req.result;
+                if (!cursor) return;
+                if ((cursor.value.salvoEm || 0) < limite) cursor.delete();
+                cursor.continue();
+            };
+        }).catch(function() {});
+    }
 
     function limparFotosVeiculoChecklist() {
         fotosVeiculoChecklist = [];
@@ -6649,6 +6869,7 @@ body.sio-menu-aberto{overflow:hidden}
             del.onclick = function() {
                 fotosVeiculoChecklist.splice(idx, 1);
                 renderizarFotosVeiculoChecklist();
+                persistirFotosChecklistLocal();
             };
             box.appendChild(img);
             box.appendChild(del);
@@ -6678,6 +6899,7 @@ body.sio-menu-aberto{overflow:hidden}
                         cx.drawImage(img, 0, 0, w, h);
                         fotosVeiculoChecklist.push({ data: c.toDataURL('image/jpeg', 0.8), w: w, h: h });
                         renderizarFotosVeiculoChecklist();
+                        persistirFotosChecklistLocal();
                     } catch (err) {
                         alert("Não foi possível processar a foto: " + err.message);
                     }
@@ -7397,7 +7619,7 @@ body.sio-menu-aberto{overflow:hidden}
 
 <div id="modalLembretesOleo" role="dialog" aria-modal="true" aria-label="Lembretes de troca de óleo">
  <div class="oleo-card">
-  <div class="oleo-topo"><div><h2>Lembretes de óleo</h2><p>Histórico dos serviços de óleo/filtro, dos mais antigos para os mais novos. O lembrete aparece com 6 meses e volta com 9 meses. Toque em um veículo para abrir o WhatsApp do cliente.</p></div><button type="button" class="oleo-fechar" onclick="fecharLembretesOleo()" aria-label="Fechar">&times;</button></div>
+  <div class="oleo-topo"><div><h2>Lembretes de óleo</h2><p>Toda Ordem de Serviço com troca de óleo/filtro entra aqui na hora. Em cinza, ainda está aguardando e não dá para contatar; ao completar 6 meses fica verde e o toque abre o WhatsApp do cliente. Depois de enviar, confirme em “Avisou o cliente?” e ele volta a ficar cinza até os 9 meses, quando fica verde de novo para a segunda chamada.</p></div><button type="button" class="oleo-fechar" onclick="fecharLembretesOleo()" aria-label="Fechar">&times;</button></div>
   <div id="listaLembretesOleo"></div>
  </div>
 </div>
@@ -7419,7 +7641,10 @@ body.sio-menu-aberto{overflow:hidden}
   var hoje=new Date();hoje.setHours(0,0,0,0);
   lista.forEach(function(x){
    x.seis=addMeses(x.data,6);x.nove=addMeses(x.data,9);x.atual=ultimaPorPlaca[norm(x.o.placa)]===x;
-   x.estado=!x.atual?'substituido':(hoje>=x.nove?'nove':(hoje>=x.seis?'devido':'aguardando'));
+   var aviso=x.o.oleoAviso||{};
+   x.etapa=hoje>=x.nove?'9':'6';
+   x.clicou=!!aviso['clicou'+x.etapa];x.avisado=!!aviso['avisado'+x.etapa];x.avisadoEm=aviso['avisado'+x.etapa]||null;
+   x.estado=!x.atual?'substituido':(hoje>=x.nove?(aviso.avisado9?'avisado':'nove'):(hoje>=x.seis?(aviso.avisado6?'aguardando9':'devido'):'aguardando'));
   });
   return lista;
  }
@@ -7430,22 +7655,54 @@ body.sio-menu-aberto{overflow:hidden}
  };
  window.abrirLembretesOleo=function(){
   var lista=registros(),el=document.getElementById('listaLembretesOleo');
+  var hoje=new Date();hoje.setHours(0,0,0,0);
   if(!lista.length){el.innerHTML='<div class="oleo-vazio">Nenhum serviço de troca de óleo ou filtro de óleo encontrado nas Ordens de Serviço.</div>';}
   else el.innerHTML=lista.map(function(x,idx){
-   var o=x.o,rotulo=x.estado==='nove'?'Lembrete · 9 meses':x.estado==='devido'?'Lembrete · 6 meses':x.estado==='aguardando'?'Aguardando '+fmt(x.seis):'Serviço mais recente registrado';
-   return '<button type="button" class="oleo-item" onclick="abrirWhatsAppLembreteOleo('+idx+')"><span class="oleo-linha"><span class="oleo-cliente">'+escapeHtml(o.cliente||'Cliente')+'</span><span class="oleo-status '+x.estado+'">'+rotulo+'</span></span><span class="oleo-dados">'+escapeHtml(o.telefone||'Sem telefone')+'<br>'+escapeHtml((o.veiculo||'Veículo')+' · '+(o.placa||''))+'<br>Última troca: '+fmt(x.data)+(o.km?' · '+escapeHtml(o.km)+' km':'')+'</span></button>';
+   var o=x.o,podeContatar=(x.estado==='devido'||x.estado==='nove');
+   var alvo=x.estado==='aguardando9'?x.nove:x.seis;
+   var faltam=Math.max(0,Math.ceil((alvo-hoje)/86400000));
+   var rotulo=x.estado==='nove'?'Lembrete · 9 meses':x.estado==='devido'?'Lembrete · 6 meses':x.estado==='aguardando'?'Aguardando':x.estado==='aguardando9'?'Cliente avisado':x.estado==='avisado'?'Cliente avisado':'Troca mais recente registrada';
+   var contador='';
+   if(x.estado==='aguardando')contador='<br><span class="oleo-contador">Faltam '+faltam+(faltam===1?' dia':' dias')+' para o lembrete ('+fmt(x.seis)+')</span>';
+   else if(x.estado==='aguardando9')contador='<br><span class="oleo-contador">Faltam '+faltam+(faltam===1?' dia':' dias')+' para o lembrete de 9 meses ('+fmt(x.nove)+')</span>';
+   else if(x.estado==='avisado')contador='<br><span class="oleo-contador">Segunda chamada feita'+(x.avisadoEm?' em '+fmt(new Date(x.avisadoEm)):'')+'</span>';
+   else if(podeContatar&&!x.clicou)contador='<br><span class="oleo-contador">Toque para contatar no WhatsApp</span>';
+   else if(podeContatar&&x.clicou)contador='<br><span class="oleo-contador">Se não enviou, toque em enviar novamente. Se enviou, confirme abaixo.</span>';
+   var conteudo='<span class="oleo-linha"><span class="oleo-cliente">'+escapeHtml(o.cliente||'Cliente')+'</span><span class="oleo-status '+x.estado+'">'+rotulo+'</span></span><span class="oleo-dados">'+escapeHtml(o.telefone||'Sem telefone')+'<br>'+escapeHtml((o.veiculo||'Veículo')+' · '+(o.placa||''))+'<br>Última troca: '+fmt(x.data)+(o.km?' · '+escapeHtml(o.km)+' km':'')+contador+'</span>';
+   if(podeContatar&&x.clicou)conteudo+='<button type="button" class="oleo-reenviar" onclick="event.stopPropagation();abrirWhatsAppLembreteOleo('+idx+')">Enviar mensagem novamente</button><button type="button" class="oleo-confirmar" onclick="event.stopPropagation();confirmarAvisoOleo('+idx+')">Avisou o cliente? Toque para confirmar</button>';
+   return podeContatar
+    ? '<div class="oleo-item '+x.estado+'" onclick="abrirWhatsAppLembreteOleo('+idx+')">'+conteudo+'</div>'
+    : '<div class="oleo-item '+x.estado+'">'+conteudo+'</div>';
   }).join('');
   window._lembretesOleoLista=lista;
   document.getElementById('modalLembretesOleo').style.display='block';atualizarBadgeLembretesOleo();
  };
  window.fecharLembretesOleo=function(){document.getElementById('modalLembretesOleo').style.display='none';};
  window.abrirWhatsAppLembreteOleo=function(idx){
-  var x=(window._lembretesOleoLista||[])[idx];if(!x)return;var o=x.o;
+  var x=(window._lembretesOleoLista||[])[idx];if(!x||(x.estado!=='devido'&&x.estado!=='nove'))return;var o=x.o;
   var tel=String(o.telefone||'').replace(/\D/g,'');if(tel.length===10||tel.length===11)tel='55'+tel;
   if(tel.length<12){alert('Telefone do cliente inválido ou não informado.');return;}
   var cfg=(typeof obterConfig==='function')?obterConfig():{};var nome=String(o.cliente||'').trim().split(/\s+/)[0]||'';
-  var msg='Olá'+(nome?', '+nome:'')+'! Aqui é da '+(cfg.nome||'oficina')+'. Passando para lembrar que pode estar próximo o momento da próxima troca de óleo do seu '+(o.veiculo||'veículo')+(o.placa?' (placa '+o.placa+')':'')+'. A última troca registrada aqui foi em '+fmt(x.data)+(o.km?', com '+o.km+' km':'')+'. Quer que a gente agende um horário para conferir?';
+  var msg=x.etapa==='9'
+   ? 'Olá'+(nome?', '+nome:'')+'! Aqui é da '+(cfg.nome||'oficina')+'. Já se passaram 9 meses da última troca de óleo do seu '+(o.veiculo||'veículo')+(o.placa?' (placa '+o.placa+')':'')+', feita em '+fmt(x.data)+'. Mesmo rodando pouco, o óleo perde a validade com o tempo e pode prejudicar o motor. Recomendamos fazer a troca o quanto antes. Quer que a gente agende um horário essa semana?'
+   : 'Olá'+(nome?', '+nome:'')+'! Aqui é da '+(cfg.nome||'oficina')+'. Passando para lembrar que pode estar próximo o momento da próxima troca de óleo do seu '+(o.veiculo||'veículo')+(o.placa?' (placa '+o.placa+')':'')+'. A última troca registrada aqui foi em '+fmt(x.data)+(o.km?', com '+o.km+' km':'')+'. Quer que a gente agende um horário para conferir?';
   window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(msg),'_blank');
+  marcarAvisoOleo(o.id,'clicou'+x.etapa);
+ };
+ function marcarAvisoOleo(id,campo){
+  if(typeof lerHistorico!=='function'||typeof salvarHistorico!=='function')return;
+  var historico=lerHistorico(),orc=historico.find(function(o){return o&&o.id==id;});
+  if(!orc)return;
+  orc.oleoAviso=orc.oleoAviso||{};
+  if(!orc.oleoAviso[campo])orc.oleoAviso[campo]=Date.now();
+  orc.atualizadoEm=Date.now();
+  salvarHistorico(historico);
+  if(window.usuarioFirebaseId&&window.firebaseDb&&typeof agendarEnvioOrcamentoNuvem==='function')agendarEnvioOrcamentoNuvem(orc,false);
+  abrirLembretesOleo();
+ }
+ window.confirmarAvisoOleo=function(idx){
+  var x=(window._lembretesOleoLista||[])[idx];if(!x)return;
+  marcarAvisoOleo(x.o.id,'avisado'+x.etapa);
  };
  document.addEventListener('DOMContentLoaded',function(){setTimeout(atualizarBadgeLembretesOleo,800);setInterval(atualizarBadgeLembretesOleo,60000);});
 })();
