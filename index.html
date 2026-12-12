@@ -2206,7 +2206,7 @@ body.sio-menu-aberto{overflow:hidden}
                 </div>
                 <div class="form-group half">
                     <label for="placa">Placa *:</label>
-                    <input type="text" id="placa" required placeholder="ABC1234" minlength="7" maxlength="7" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7); autoSalvarOrcamentoTempoReal();">
+                    <input type="text" id="placa" required placeholder="ABC1234" minlength="7" maxlength="7" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7); autoSalvarOrcamentoTempoReal();" onchange="preencherPelaPlaca()">
                 </div>
             </div>
             <div class="form-row">
@@ -5180,6 +5180,8 @@ body.sio-menu-aberto{overflow:hidden}
         const nome = String(orcamento.cliente || '').trim().toUpperCase();
         const telefone = String(orcamento.telefone || '').trim();
         const cpf = String(orcamento.cpfCnpj || '').trim();
+        const modelo = String(orcamento.veiculo || '').trim().toUpperCase();
+        const placa = String(orcamento.placa || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
         if (!nome) return clienteIdAnterior;
 
         const lista = lerClientes();
@@ -5196,19 +5198,53 @@ body.sio-menu-aberto{overflow:hidden}
 
         if (cliente) {
             const novoCpf = cpf || cliente.cpf || '';
-            if (cliente.nome === nome && cliente.telefone === telefone && (cliente.cpf || '') === novoCpf) {
+            const novoModelo = modelo || cliente.modelo || '';
+            const novaPlaca = placa || cliente.placa || '';
+            if (cliente.nome === nome && cliente.telefone === telefone && (cliente.cpf || '') === novoCpf && (cliente.modelo || '') === novoModelo && (cliente.placa || '') === novaPlaca) {
                 return cliente.id;
             }
             cliente.nome = nome;
             cliente.telefone = telefone;
             cliente.cpf = novoCpf;
+            cliente.modelo = novoModelo;
+            cliente.placa = novaPlaca;
         } else {
-            cliente = { id: new Date().getTime(), nome: nome, telefone: telefone, cpf: cpf };
+            cliente = { id: new Date().getTime(), nome: nome, telefone: telefone, cpf: cpf, modelo: modelo, placa: placa };
             lista.push(cliente);
         }
         salvarClientes(lista);
         enviarClienteParaNuvem(cliente);
         return cliente.id;
+    }
+
+    // Ao preencher a placa, busca os dados já salvos dessa placa (orçamento mais recente
+    // e cadastro de clientes) e preenche nome, telefone, CPF, veículo, ano e cor.
+    function preencherPelaPlaca() {
+        const placa = document.getElementById('placa').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (placa.length !== 7) return;
+        const normPlaca = function(v) { return String(v || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+        const idAtivo = Number(document.getElementById('orcamentoIdAtivo').value) || null;
+
+        const orcamentos = lerHistorico()
+            .filter(o => o.id !== idAtivo && normPlaca(o.placa) === placa)
+            .sort((a, b) => (b.atualizadoEm || b.id || 0) - (a.atualizadoEm || a.id || 0));
+        const orc = orcamentos[0] || null;
+        const cli = lerClientes().find(c => normPlaca(c.placa) === placa) || null;
+        if (!orc && !cli) return;
+
+        const preencher = function(id, valor) {
+            if (valor === undefined || valor === null || String(valor).trim() === '') return;
+            document.getElementById(id).value = valor;
+        };
+        preencher('cliente', (orc && orc.cliente) || (cli && cli.nome));
+        preencher('telefone', (orc && orc.telefone) || (cli && cli.telefone));
+        preencher('cpfCnpj', (orc && orc.cpfCnpj) || (cli && cli.cpf));
+        preencher('veiculo', (orc && orc.veiculo) || (cli && cli.modelo));
+        preencher('ano', orc && orc.ano);
+        preencher('cor', orc && orc.cor);
+        const campoCpf = document.getElementById('cpfCnpj');
+        if (campoCpf.value && typeof mascaraCpfCnpj === 'function') mascaraCpfCnpj(campoCpf);
+        autoSalvarOrcamentoTempoReal();
     }
 
     function abrirClientes() {
