@@ -2256,7 +2256,7 @@ body.sio-menu-aberto{overflow:hidden}
                 <div class="form-group">
                     <label for="telefone">Telefone / WhatsApp:</label>
                     <div style="display: flex; gap: 6px; align-items: center;">
-                        <input type="tel" id="telefone" placeholder="(00) 00000-0000" oninput="autoSalvarOrcamentoTempoReal();" style="flex: 1; min-width: 0;">
+                        <input type="tel" id="telefone" inputmode="numeric" placeholder="(00) 00000-0000" oninput="mascaraTelefoneSio(this); autoSalvarOrcamentoTempoReal();" onchange="validarTelefoneSio(this)" style="flex: 1; min-width: 0;">
                         <button type="button" id="btnCopiarTelefone" title="Copiar telefone" aria-label="Copiar telefone" onclick="copiarTelefoneCliente()" style="flex: 0 0 auto; width: 34px; height: 34px; padding: 0; margin: 0; border: none; border-radius: 6px; background-color: #555; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
                     </div>
                 </div>
@@ -2465,6 +2465,11 @@ body.sio-menu-aberto{overflow:hidden}
                         <input type="text" id="chkVeiculo" readonly style="background: #eee;">
                     </div>
 
+                    <div id="abasChecklists" style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;"></div>
+                    <div id="bannerChecklistFinalizado" style="display: none; background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; padding: 8px; border-radius: 6px; font-size: 11px; margin-bottom: 8px;"></div>
+                    <div style="margin-bottom: 8px;" class="no-print">
+                        <button type="button" id="btnChecklistComplementar" class="sio-btn sio-btn-soft" style="display: none;" onclick="criarChecklistComplementar()">➕ Checklist complementar</button>
+                    </div>
                     <div class="form-group" style="margin-bottom: 8px;">
                         <label>Modelo de Checklist:</label>
                         <select id="chkModelo" onchange="autoSalvarChecklistTempoReal()">
@@ -2486,10 +2491,6 @@ body.sio-menu-aberto{overflow:hidden}
                     
                     <div style="display: flex; justify-content: space-between; align-items: center; background: #e3f2fd; padding: 6px; font-size: 10px; color: #0277bd; border-radius: 4px; margin-bottom: 8px;">
                         <span>Toque na imagem para marcar/remover avaria</span>
-                        <label class="btn btn-secondary no-print" style="font-size: 9px; padding: 3px 6px; margin: 0;">
-                            📷 Alterar
-                            <input type="file" accept="image/*" id="inputFotoVista" style="display:none;" onchange="carregarImagemVistaCustomizada(event)">
-                        </label>
                     </div>
 
                     <div id="canvasAvarias" class="car-model-preview" onclick="marcarPontoAvaria(event)">
@@ -2551,15 +2552,16 @@ body.sio-menu-aberto{overflow:hidden}
                         <p><b>Veículo:</b> <span id="resumoVeiculo">-</span></p>
                         <p><b>Avarias:</b> <span id="resumoAvarias">0</span></p>
                     </div>
-                    <div style="margin-top: 10px; display: flex; gap: 6px; justify-content: center;">
-                        <button type="button" class="btn btn-success no-print" onclick="salvarChecklistCompleto()">💾 Salvar</button>
-                        <button type="button" class="btn btn-secondary no-print" onclick="gerarChecklistPDF()">📄 PDF</button>
+                    <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px;" class="no-print">
+                        <button type="button" id="btnFinalizarChecklist" class="sio-btn sio-btn-primary" onclick="finalizarEEnviarChecklist()">🔒 Finalizar e enviar</button>
+                        <button type="button" id="btnEnviarChecklist" class="sio-btn" style="display: none; background: #22C55E; border-color: #22C55E; color: #fff;" onclick="compartilharChecklistPDF()">Enviar checklist</button>
+                        <button type="button" class="sio-btn sio-btn-soft" onclick="gerarChecklistPDF()">📄 PDF</button>
                     </div>
                 </div>
 
                 <div style="display: flex; justify-content: space-between; margin-top: 10px; border-top: 1px solid #eee; padding-top: 8px;" class="no-print">
-                    <button type="button" class="btn btn-secondary" id="btnAnteriorChecklist" onclick="navegarPasso(-1)">Anterior</button>
-                    <button type="button" class="btn btn-success" id="btnAvancarChecklist" onclick="navegarPasso(1)">Avançar</button>
+                    <button type="button" class="sio-btn sio-btn-soft" style="flex: 1;" id="btnAnteriorChecklist" onclick="navegarPasso(-1)">Anterior</button>
+                    <button type="button" class="sio-btn sio-btn-primary" style="flex: 1;" id="btnAvancarChecklist" onclick="navegarPasso(1)">Avançar</button>
                 </div>
             </div>
         </div>
@@ -2570,7 +2572,7 @@ body.sio-menu-aberto{overflow:hidden}
 <div id="modalFaturamento" class="modal">
     <div class="modal-content modal-sio">
         <div class="modal-head">
-            <h2>📊 Relatório de Faturamento</h2>
+            <h2 style="display:flex;align-items:center;gap:10px"><svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true" style="flex:0 0 auto"><rect width="40" height="40" rx="10" fill="#2563EB"/><rect x="8" y="22" width="6" height="10" rx="2" fill="#fff"/><rect x="17" y="16" width="6" height="16" rx="2" fill="#fff"/><rect x="26" y="9" width="6" height="23" rx="2" fill="#fff"/></svg>Relatório de Faturamento</h2>
             <span class="close" onclick="fecharFaturamento()">&times;</span>
         </div>
 
@@ -3695,6 +3697,7 @@ body.sio-menu-aberto{overflow:hidden}
             totalPecas: document.getElementById('lblTotalPecas').innerText,
             totalMO: document.getElementById('lblTotalMO').innerText,
             checklistVinculado: checklistAntigo,
+            checklistsComplementares: existente && Array.isArray(existente.checklistsComplementares) ? existente.checklistsComplementares : [],
             oleoAviso: (existente && existente.oleoAviso) ? existente.oleoAviso : null,
             itens: Array.from(document.querySelectorAll('#tabelaPecas tbody tr')).map(linha => {
                 const desc = linha.querySelector('input[type="text"]').value.trim().toUpperCase();
@@ -3732,6 +3735,26 @@ body.sio-menu-aberto{overflow:hidden}
 
     // Confere se o orçamento já pode ser salvo: dados do cliente/veículo + pelo menos um item com valor
     // (valor da mão de obra; na troca, o valor da peça é opcional, pois o cliente pode fornecer a peça)
+    // Telefone: só dígitos, no máximo 11 (DDD + número), formatado (00) 00000-0000.
+    // Campo em branco é permitido (cliente pode não querer informar).
+    function mascaraTelefoneSio(el) {
+        const d = el.value.replace(/\D/g, '').slice(0, 11);
+        let v = d;
+        if (d.length > 7) v = '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+        else if (d.length > 2) v = '(' + d.slice(0, 2) + ') ' + d.slice(2);
+        else if (d.length > 0) v = '(' + d;
+        el.value = v;
+        el.style.borderColor = '';
+    }
+
+    function validarTelefoneSio(el) {
+        const d = el.value.replace(/\D/g, '');
+        if (d.length === 0 || d.length === 11) { el.style.borderColor = ''; return true; }
+        el.style.borderColor = '#dc2626';
+        alert('Telefone incompleto: informe DDD + número (11 dígitos) ou deixe o campo em branco.');
+        return false;
+    }
+
     function validarOrcamentoParaSalvar() {
         const faltando = [];
         let primeiro = null;
@@ -3740,7 +3763,8 @@ body.sio-menu-aberto{overflow:hidden}
             if (!primeiro) primeiro = document.getElementById(id);
         };
         if (!document.getElementById('cliente').value.trim()) marcar('cliente', 'Nome do Cliente');
-        if (document.getElementById('telefone').value.replace(/\D/g, '').length < 10) marcar('telefone', 'Telefone (com DDD)');
+        const digitosTelefone = document.getElementById('telefone').value.replace(/\D/g, '').length;
+        if (digitosTelefone !== 0 && digitosTelefone !== 11) marcar('telefone', 'Telefone completo (DDD + número, 11 dígitos) ou em branco');
         if (!document.getElementById('veiculo').value.trim()) marcar('veiculo', 'Modelo do Veículo');
         if (document.getElementById('placa').value.trim().length !== 7) marcar('placa', 'Placa (7 caracteres)');
         if (document.getElementById('ano').value.replace(/\D/g, '').length !== 4) marcar('ano', 'Ano (4 dígitos)');
@@ -5337,7 +5361,7 @@ body.sio-menu-aberto{overflow:hidden}
                 return cliente.id;
             }
             cliente.nome = nome;
-            cliente.telefone = telefone;
+            cliente.telefone = telefone || cliente.telefone || '';
             cliente.cpf = novoCpf;
             cliente.modelo = novoModelo;
             cliente.placa = novaPlaca;
@@ -6598,6 +6622,7 @@ body.sio-menu-aberto{overflow:hidden}
             });
         }
         ultimoOrcChecklistId = id;
+        checklistAtualRef = 'principal';
         let historico = lerHistorico();
         let orc = historico.find(o => o.id == id);
         if (orc) {
@@ -6614,6 +6639,8 @@ body.sio-menu-aberto{overflow:hidden}
             document.getElementById('chkFormObs').value = chk.observacoes || '';
             if (chk.modelo) document.getElementById('chkModelo').value = chk.modelo;
             redesenharPontosAvarias();
+            renderizarAbasChecklists();
+            aplicarTravaChecklist();
         }
         carregarFotosChecklistLocal(id);
     }
@@ -6625,14 +6652,14 @@ body.sio-menu-aberto{overflow:hidden}
             document.getElementById(`stepMenu${i}`).className = (i === passo) ? 'checklist-step-item active' : 'checklist-step-item';
         }
         document.getElementById('btnAnteriorChecklist').style.display = (passo === 1) ? 'none' : 'block';
-        document.getElementById('btnAvancarChecklist').innerText = (passo === 5) ? 'Concluir' : 'Avançar';
+        document.getElementById('btnAvancarChecklist').style.display = (passo === 5) ? 'none' : 'flex';
         if (passo === 5) atualizarResumoChecklist();
     }
 
     function navegarPasso(direcao) {
         let np = passoAtualChecklist + direcao;
         if (np >= 1 && np <= 5) mudarPassoChecklist(np);
-        else if (np > 5) salvarChecklistCompleto(true);
+
     }
 
     function mudarAvariaTab(tabElement, vista) {
@@ -6657,9 +6684,9 @@ body.sio-menu-aberto{overflow:hidden}
                 imagensVistasPadrao[vista] = document.getElementById(MAPA_IMAGENS_VISTAS[vista]).src;
             });
         }
-        const fotos = obterFotosVistasSalvas();
+        // Desenho do carro é fixo do sistema: imagens alteradas anteriormente não são mais aplicadas
         Object.keys(MAPA_IMAGENS_VISTAS).forEach(vista => {
-            document.getElementById(MAPA_IMAGENS_VISTAS[vista]).src = fotos[vista] || imagensVistasPadrao[vista];
+            document.getElementById(MAPA_IMAGENS_VISTAS[vista]).src = imagensVistasPadrao[vista];
         });
     }
 
@@ -6679,6 +6706,7 @@ body.sio-menu-aberto{overflow:hidden}
     }
 
     function marcarPontoAvaria(event) {
+        if (checklistAtualFinalizado()) return;
         if (event.target.classList.contains('ponto-avaria')) {
             const index = event.target.getAttribute('data-index');
             avariasRegistradas[vistaSelecionada].splice(index, 1);
@@ -6743,13 +6771,192 @@ body.sio-menu-aberto{overflow:hidden}
         document.getElementById('resumoAvarias').innerText = `${contarTotalAvarias()} marcadas`;
     }
 
+    // ---- Checklist finalizado (travado) e checklist complementar ----
+    let checklistAtualRef = 'principal'; // 'principal' ou id do complementar
+
+    function obterOrcChecklist() {
+        const idOrc = document.getElementById('chkSeletorOrcamento').value;
+        if (!idOrc) return null;
+        return lerHistorico().find(o => o.id == idOrc) || null;
+    }
+    function obterChecklistAtual(orc) {
+        if (!orc) return null;
+        if (checklistAtualRef === 'principal') return orc.checklistVinculado || null;
+        return (orc.checklistsComplementares || []).find(c => c.id == checklistAtualRef) || null;
+    }
+    function checklistAtualFinalizado() {
+        const chk = obterChecklistAtual(obterOrcChecklist());
+        return !!(chk && chk.finalizado);
+    }
+    function rotuloChecklistAtual() {
+        if (checklistAtualRef === 'principal') return '';
+        const orc = obterOrcChecklist();
+        const lista = (orc && orc.checklistsComplementares) || [];
+        const idx = lista.findIndex(c => c.id == checklistAtualRef);
+        return idx >= 0 ? ' — COMPLEMENTAR ' + (idx + 1) : ' — COMPLEMENTAR';
+    }
+    function renderizarAbasChecklists() {
+        const box = document.getElementById('abasChecklists');
+        if (!box) return;
+        const orc = obterOrcChecklist();
+        box.innerHTML = '';
+        const criar = function(ref, texto, finalizado) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = texto + (finalizado ? ' 🔒' : '');
+            const ativo = String(checklistAtualRef) === String(ref);
+            b.style.cssText = 'padding:6px 10px;border-radius:999px;font-size:11px;cursor:pointer;border:1px solid ' + (ativo ? '#2563EB' : '#cbd5e1') + ';background:' + (ativo ? '#2563EB' : '#fff') + ';color:' + (ativo ? '#fff' : '#334155') + ';';
+            b.onclick = function() { selecionarChecklist(ref); };
+            box.appendChild(b);
+        };
+        criar('principal', 'Checklist principal', !!(orc && orc.checklistVinculado && orc.checklistVinculado.finalizado));
+        ((orc && orc.checklistsComplementares) || []).forEach(function(c, i) {
+            criar(c.id, 'Complementar ' + (i + 1), !!c.finalizado);
+        });
+    }
+    function selecionarChecklist(ref) {
+        autoSalvarChecklistTempoReal();
+        checklistAtualRef = ref;
+        const orc = obterOrcChecklist();
+        const chk = obterChecklistAtual(orc) || {};
+        avariasRegistradas = chk.avarias ? JSON.parse(JSON.stringify(chk.avarias)) : { frente: [], lado_direito: [], lado_esquerdo: [], traseira: [], cima: [] };
+        document.getElementById('chkFormKm').value = chk.km || '';
+        document.getElementById('chkFormComb').value = chk.combustivel || '';
+        document.getElementById('chkFormObs').value = chk.observacoes || '';
+        if (chk.modelo) document.getElementById('chkModelo').value = chk.modelo;
+        if (orc) {
+            document.getElementById('chkCliente').value = orc.cliente;
+            document.getElementById('chkVeiculo').value = `${orc.veiculo} - ${orc.placa || ''}`;
+        }
+        limparFotosVeiculoChecklist();
+        redesenharPontosAvarias();
+        renderizarAbasChecklists();
+        aplicarTravaChecklist();
+        const idOrc = document.getElementById('chkSeletorOrcamento').value;
+        if (idOrc) carregarFotosChecklistLocal(idOrc);
+    }
+    function aplicarTravaChecklist() {
+        const travado = checklistAtualFinalizado();
+        const chk = obterChecklistAtual(obterOrcChecklist());
+        ['chkModelo', 'chkFormKm', 'chkFormComb', 'chkFormObs'].forEach(function(id) {
+            const el = document.getElementById(id);
+            if (el) el.disabled = travado;
+        });
+        const btnVoz = document.getElementById('btnVozObsChecklist');
+        if (btnVoz) btnVoz.style.display = travado ? 'none' : '';
+        ['btnTirarFotoVeiculo', 'btnAnexarFotosVeiculo'].forEach(function(id) {
+            const el = document.getElementById(id);
+            if (el) el.style.display = travado ? 'none' : '';
+        });
+        const banner = document.getElementById('bannerChecklistFinalizado');
+        if (banner) {
+            if (travado) {
+                const quando = chk && chk.finalizadoEm ? new Date(chk.finalizadoEm).toLocaleString('pt-BR') : '';
+                banner.textContent = '🔒 Checklist finalizado' + (quando ? ' em ' + quando : '') + '. Não pode mais ser alterado. Para registrar algo novo, use o checklist complementar.';
+                banner.style.display = 'block';
+            } else {
+                banner.style.display = 'none';
+            }
+        }
+        const btnFin = document.getElementById('btnFinalizarChecklist');
+        if (btnFin) btnFin.style.display = travado ? 'none' : '';
+        const btnEnviar = document.getElementById('btnEnviarChecklist');
+        if (btnEnviar) btnEnviar.style.display = travado ? '' : 'none';
+        const btnComp = document.getElementById('btnChecklistComplementar');
+        if (btnComp) btnComp.style.display = travado ? '' : 'none';
+        renderizarFotosVeiculoChecklist();
+    }
+    function finalizarChecklist() {
+        const idOrc = document.getElementById('chkSeletorOrcamento').value;
+        if (!idOrc) { alert('Selecione o orçamento vinculado primeiro.'); return; }
+        if (checklistAtualFinalizado()) return;
+        if (!confirm('Finalizar este checklist? Depois de finalizado ele NÃO poderá mais ser alterado (nem fotos, nem avarias, nem observações). Para registrar algo novo depois, será criado um checklist complementar.')) return false;
+        autoSalvarChecklistTempoReal();
+        let historico = lerHistorico();
+        let orc = historico.find(o => o.id == idOrc);
+        if (!orc) return;
+        let alvo;
+        if (checklistAtualRef === 'principal') {
+            if (!orc.checklistVinculado) orc.checklistVinculado = {};
+            alvo = orc.checklistVinculado;
+        } else {
+            alvo = (orc.checklistsComplementares || []).find(c => c.id == checklistAtualRef);
+            if (!alvo) return;
+        }
+        alvo.finalizado = true;
+        alvo.finalizadoEm = Date.now();
+        orc.atualizadoEm = Date.now();
+        salvarHistorico(historico);
+        if (window.usuarioFirebaseId && window.firebaseDb) agendarEnvioOrcamentoNuvem(orc, false);
+        renderizarAbasChecklists();
+        aplicarTravaChecklist();
+        return true;
+    }
+    // Finalizar e enviar: salva, trava e abre o compartilhamento do aparelho com o PDF anexado
+    // (sem baixar arquivo). Se o aparelho nao suportar compartilhar arquivo, baixa o PDF.
+    async function finalizarEEnviarChecklist() {
+        if (finalizarChecklist() !== true) return;
+        await compartilharChecklistPDF();
+    }
+    async function compartilharChecklistPDF() {
+        const gerado = gerarChecklistPDF('compartilhar');
+        if (!gerado || !gerado.blob) return;
+        const arquivo = new File([gerado.blob], gerado.nome, { type: 'application/pdf' });
+        if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+            try {
+                await navigator.share({ files: [arquivo], title: 'Checklist do veículo' });
+                return;
+            } catch (e) {
+                if (e && e.name === 'AbortError') return; // oficina cancelou: pode enviar depois pelo botao Enviar checklist
+            }
+        }
+        // Reserva (computador ou aparelho sem compartilhamento de arquivo): baixa o PDF
+        const url = URL.createObjectURL(gerado.blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = gerado.nome;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function() { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 1500);
+    }
+    function criarChecklistComplementar() {
+        const idOrc = document.getElementById('chkSeletorOrcamento').value;
+        if (!idOrc) return;
+        if (!checklistAtualFinalizado()) return;
+        let historico = lerHistorico();
+        let orc = historico.find(o => o.id == idOrc);
+        if (!orc) return;
+        if (!Array.isArray(orc.checklistsComplementares)) orc.checklistsComplementares = [];
+        const principal = orc.checklistVinculado || {};
+        const novo = {
+            id: Date.now(),
+            criadoEm: Date.now(),
+            totalAvarias: 0,
+            avarias: { frente: [], lado_direito: [], lado_esquerdo: [], traseira: [], cima: [] },
+            modelo: principal.modelo || document.getElementById('chkModelo').value,
+            km: principal.km || '',
+            combustivel: principal.combustivel || '',
+            observacoes: '',
+            finalizado: false,
+            finalizadoEm: null
+        };
+        orc.checklistsComplementares.push(novo);
+        orc.atualizadoEm = Date.now();
+        salvarHistorico(historico);
+        if (window.usuarioFirebaseId && window.firebaseDb) agendarEnvioOrcamentoNuvem(orc, false);
+        selecionarChecklist(novo.id);
+        mudarPassoChecklist(1);
+        alert('Checklist complementar criado com os dados do cliente e do veículo. Registre nele o que não foi visto no checklist principal.');
+    }
+
     function autoSalvarChecklistTempoReal() {
         const idOrc = document.getElementById('chkSeletorOrcamento').value;
         if (!idOrc) return;
+        if (checklistAtualFinalizado()) return; // travado: nada altera
         let historico = lerHistorico();
         let orc = historico.find(o => o.id == idOrc);
         if (orc) {
-            orc.checklistVinculado = {
+            const dados = {
                 totalAvarias: contarTotalAvarias(),
                 avarias: JSON.parse(JSON.stringify(avariasRegistradas)),
                 modelo: document.getElementById('chkModelo').value,
@@ -6757,6 +6964,15 @@ body.sio-menu-aberto{overflow:hidden}
                 combustivel: document.getElementById('chkFormComb').value,
                 observacoes: document.getElementById('chkFormObs').value
             };
+            if (checklistAtualRef === 'principal') {
+                const antigo = orc.checklistVinculado || {};
+                orc.checklistVinculado = Object.assign({}, antigo, dados);
+            } else {
+                if (!Array.isArray(orc.checklistsComplementares)) orc.checklistsComplementares = [];
+                let comp = orc.checklistsComplementares.find(c => c.id == checklistAtualRef);
+                if (!comp) { comp = { id: checklistAtualRef, criadoEm: Date.now(), finalizado: false, finalizadoEm: null }; orc.checklistsComplementares.push(comp); }
+                Object.assign(comp, dados);
+            }
             orc.atualizadoEm = Date.now();
             salvarHistorico(historico);
             atualizarBotaoChecklistDinamico();
@@ -6769,6 +6985,11 @@ body.sio-menu-aberto{overflow:hidden}
     }
 
     function salvarChecklistCompleto(fechar) {
+        if (checklistAtualFinalizado()) {
+            alert("🔒 Este checklist está finalizado e não pode ser alterado.");
+            if (fechar === true) fecharChecklist();
+            return;
+        }
         autoSalvarChecklistTempoReal();
         alert("✅ Checklist salvo com sucesso!");
         if (fechar === true) fecharChecklist();
@@ -6781,7 +7002,8 @@ body.sio-menu-aberto{overflow:hidden}
     let limpezaFotosFeita = false;
 
     function chaveFotosChecklist(orcId) {
-        return (window.usuarioFirebaseId || 'sem-login') + ':' + orcId;
+        const base = (window.usuarioFirebaseId || 'sem-login') + ':' + orcId;
+        return checklistAtualRef === 'principal' ? base : base + ':comp:' + checklistAtualRef;
     }
     function abrirBancoFotos() {
         return new Promise(function(resolve, reject) {
@@ -6804,6 +7026,7 @@ body.sio-menu-aberto{overflow:hidden}
     }
     function carregarFotosChecklistLocal(orcId) {
         const versao = fotosChecklistVersao;
+        const refAoCarregar = checklistAtualRef;
         abrirBancoFotos().then(function(db) {
             return new Promise(function(resolve) {
                 const req = db.transaction('fotos', 'readonly').objectStore('fotos').get(chaveFotosChecklist(orcId));
@@ -6812,6 +7035,7 @@ body.sio-menu-aberto{overflow:hidden}
             });
         }).then(function(registro) {
             if (document.getElementById('chkSeletorOrcamento').value !== String(orcId)) return;
+            if (checklistAtualRef !== refAoCarregar) return;
             const salvas = (registro && Array.isArray(registro.fotos)) ? registro.fotos : [];
             if (fotosChecklistVersao !== versao && fotosVeiculoChecklist.length) {
                 // Foto adicionada enquanto carregava: junta as salvas com as novas
@@ -6866,7 +7090,9 @@ body.sio-menu-aberto{overflow:hidden}
             del.innerHTML = '&times;';
             del.setAttribute('aria-label', 'Remover foto');
             del.style.cssText = 'position:absolute; top:3px; right:3px; width:22px; height:22px; border:none; border-radius:50%; background:rgba(0,0,0,0.65); color:#fff; font-size:16px; line-height:20px; padding:0; cursor:pointer;';
+            if (checklistAtualFinalizado()) del.style.display = 'none';
             del.onclick = function() {
+                if (checklistAtualFinalizado()) return;
                 fotosVeiculoChecklist.splice(idx, 1);
                 renderizarFotosVeiculoChecklist();
                 persistirFotosChecklistLocal();
@@ -6878,6 +7104,7 @@ body.sio-menu-aberto{overflow:hidden}
     }
 
     function adicionarFotosVeiculo(event) {
+        if (checklistAtualFinalizado()) { event.target.value = ''; return; }
         const input = event.target;
         const arquivos = Array.from(input.files || []);
         arquivos.forEach(function(arquivo) {
@@ -6913,7 +7140,7 @@ body.sio-menu-aberto{overflow:hidden}
     }
 
     // Gera e baixa o PDF do checklist (dados do veículo + desenhos das vistas com as avarias marcadas)
-    function gerarChecklistPDF() {
+    function gerarChecklistPDF(modo) {
         if (!window.jspdf || !window.jspdf.jsPDF) {
             alert("A biblioteca jsPDF não está disponível.");
             return;
@@ -7016,7 +7243,7 @@ body.sio-menu-aberto{overflow:hidden}
             doc.setFont("helvetica", "bold");
             doc.setFontSize(10);
             doc.setTextColor(50, 50, 50);
-            doc.text(`CHECKLIST DE VEÍCULO Nº ${numReg}`, 105, startY + 6 + extraSlogan, { align: "center" });
+            doc.text(`CHECKLIST DE VEÍCULO Nº ${numReg}${rotuloChecklistAtual()}`, 105, startY + 6 + extraSlogan, { align: "center" });
 
             doc.setFont("helvetica", "bold");
             doc.setFontSize(8);
@@ -7153,6 +7380,9 @@ body.sio-menu-aberto{overflow:hidden}
             }
 
             const nomeArq = `Checklist_${veiculoPlaca.replace(/[^A-Za-z0-9]+/g, '_')}.pdf`;
+            if (modo === 'compartilhar') {
+                return { blob: doc.output('blob'), nome: nomeArq };
+            }
             salvarPDF(doc, nomeArq);
         } catch (e) {
             console.error(e);
