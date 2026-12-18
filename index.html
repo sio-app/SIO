@@ -8290,50 +8290,58 @@ body.sio-menu-aberto{overflow:hidden}
 </script>
 <style id="patioCss">
 #modalPatio,#modalRecebimento{display:none;position:fixed;inset:0;z-index:2147482100;background:rgba(15,23,42,.55);overflow:auto;padding:18px 12px}
-.patio-card{max-width:640px;margin:0 auto;background:#f8fafc;border-radius:18px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
-.patio-topo{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.patio-topo h2{margin:0;color:#1e293b;font-size:20px}.patio-topo p{margin:5px 0 0;color:#64748b;font-size:13px;line-height:1.4}
-.patio-fechar{border:0;background:#e2e8f0;width:36px;height:36px;border-radius:50%;font-size:22px;cursor:pointer;flex:0 0 auto}
-.patio-contadores{display:flex;gap:8px;margin-top:14px}
-.patio-cont{flex:1;border-radius:14px;padding:10px 12px;text-align:center}
-.patio-cont b{display:block;font-size:24px;line-height:1.1}.patio-cont span{font-size:12px;font-weight:700}
-.patio-cont.aguardando{background:#fef3c7;color:#b45309}.patio-cont.em_servico{background:#dbeafe;color:#1d4ed8}.patio-cont.pronto{background:#dcfce7;color:#15803d}.patio-cont.todos{background:#e2e8f0;color:#334155}
-button.patio-cont{border:2px solid transparent;font-family:inherit;cursor:pointer;box-sizing:border-box}
-button.patio-cont.ativo{border-color:#2563EB;box-shadow:inset 0 0 0 2px #fff,0 0 0 2px #2563EB}
-.patio-tirar{margin-top:10px;width:100%;background:#fff;border:1px solid #fecaca;color:#b91c1c;border-radius:12px;padding:10px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
-.patio-item{border:1px solid #e2e8f0;background:#fff;border-radius:14px;padding:14px;margin-top:10px;box-sizing:border-box}
-.patio-item.pronto{border-color:#22c55e;background:#f0fdf4}
+.patio-card{max-width:640px;margin:0 auto;background:#fff;border-radius:20px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.25);box-sizing:border-box}
+.patio-topo{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.patio-topo h2{margin:0;color:#0f172a;font-size:22px;letter-spacing:-.01em}.patio-topo p{margin:5px 0 0;color:#64748b;font-size:13px;line-height:1.45}
+.patio-fechar{border:0;background:#f1f5f9;color:#475569;width:36px;height:36px;border-radius:50%;font-size:22px;cursor:pointer;flex:0 0 auto}
+.patio-contadores{display:flex;gap:2px;margin-top:16px;background:#f1f5f9;border-radius:14px;padding:4px}
+.patio-cont{flex:1;display:flex;flex-direction:row-reverse;justify-content:center;align-items:center;gap:5px;border-radius:10px;padding:9px 2px;text-align:center;background:transparent;color:#64748b;white-space:nowrap}
+.patio-cont b{font-size:12px;line-height:1.1}.patio-cont span{font-size:12px;font-weight:500}
+.patio-cont.aguardando,.patio-cont.em_servico{flex:1.3}.patio-cont.todos,.patio-cont.pronto{flex:.85}
+button.patio-cont{border:0;font-family:inherit;cursor:pointer;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+button.patio-cont.ativo{background:#fff;color:#0f172a;box-shadow:0 1px 4px rgba(15,23,42,.14)}
+button.patio-cont.ativo span{font-weight:700}
+.patio-tirar{display:block;margin:4px 0 0 auto;background:transparent;border:0;color:#b91c1c;border-radius:8px;padding:8px 4px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer}
+.patio-item{border:1px solid #e2e8f0;background:#fff;border-radius:16px;padding:16px 16px 12px 20px;margin-top:12px;box-sizing:border-box;box-shadow:inset 4px 0 #cbd5e1,0 1px 3px rgba(15,23,42,.05)}
+.patio-item.aguardando{box-shadow:inset 4px 0 #d97706,0 1px 3px rgba(15,23,42,.05)}
+.patio-item.em_servico{box-shadow:inset 4px 0 #2563EB,0 1px 3px rgba(15,23,42,.05)}
+.patio-item.pronto{box-shadow:inset 4px 0 #16a34a,0 1px 3px rgba(15,23,42,.05)}
 .patio-linha{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
-.patio-veiculo{font-weight:700;color:#0f172a}.patio-dados{color:#475569;font-size:13px;margin-top:4px;line-height:1.45}
-.patio-status{flex:0 0 auto;font-size:11px;font-weight:700;border-radius:999px;padding:4px 8px}
+.patio-veiculo{font-weight:700;color:#0f172a;font-size:16px}.patio-dados{color:#64748b;font-size:13px;margin-top:4px;line-height:1.45}
+.patio-status{flex:0 0 auto;font-size:11px;font-weight:700;border-radius:999px;padding:4px 10px}
 .patio-status.aguardando{background:#fef3c7;color:#b45309}.patio-status.em_servico{background:#dbeafe;color:#1d4ed8}.patio-status.pronto{background:#dcfce7;color:#15803d}.patio-status.entregue{background:#e2e8f0;color:#475569}
-.receb-titulo{margin:18px 2px 0;color:#1e293b;font-size:16px;font-weight:700}
-.patio-resp{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:#475569}
+.receb-titulo{margin:22px 2px 0;color:#64748b;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.patio-resp{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid #f1f5f9;font-size:13px;color:#475569}
+.patio-resp>span{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#94a3b8}
 .patio-resp input{flex:1;padding:9px 10px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;font-family:inherit;box-sizing:border-box;min-width:0}
-.patio-acoes{display:flex;gap:8px;margin-top:10px}
+.patio-acoes{display:flex;gap:8px;margin-top:14px}
 .patio-acoes .sio-btn{flex:1;width:auto}
-.patio-pag{margin-top:10px;border-top:1px dashed #cbd5e1;padding-top:10px}
+.patio-acoes .sio-btn.patio-voltar{flex:0 0 auto;padding:0 16px;background:#fff;border:1px solid #dbe3ec;color:#475569}
+.patio-whats-row{display:flex;justify-content:space-between;align-items:center;margin-top:2px}
+.patio-whats{background:transparent;border:0;color:#16a34a;font-size:14px;font-weight:700;font-family:inherit;cursor:pointer;padding:10px 2px}
+.patio-whats::after{content:' \2192'}
+.patio-pag{margin-top:12px;border-top:1px solid #f1f5f9;padding-top:12px}
 .patio-pag-linha{display:flex;gap:8px}
 .patio-pag select,.patio-pag input{flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;font-family:inherit;box-sizing:border-box;min-width:0;background:#fff}
 .patio-pago{margin-top:10px;font-size:13px;color:#15803d;font-weight:700}
-.receb-valores{margin-top:10px;display:grid;gap:6px}
-.receb-valor{display:flex;justify-content:space-between;gap:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:14px;color:#334155}
+.receb-valores{margin-top:12px;padding-top:6px;border-top:1px solid #f1f5f9}
+.receb-valor{display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:14px;color:#64748b}
 .receb-valor b{color:#0f172a}.receb-valor .verde{color:#15803d}.receb-valor .laranja{color:#b45309}
 .receb-hist{margin-top:10px;font-size:13px;color:#475569}
 .receb-hist-titulo{font-weight:700;color:#334155;margin-bottom:4px}
 .receb-lanc{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed #e2e8f0}
 .receb-lanc-acoes{display:flex;gap:6px;flex:0 0 auto}
-.receb-lanc-acoes button{border:1px solid #bfdbfe;background:#eff6ff;color:#2563EB;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
+.receb-lanc-acoes button{border:1px solid #e2e8f0;background:#fff;color:#2563EB;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
 .receb-corr{margin-top:6px}
 .patio-vazio{text-align:center;color:#64748b;padding:28px 12px;font-size:14px;line-height:1.5}
 .colab-linha{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px dashed #e2e8f0;font-size:14px;color:#1e293b}
 .colab-acoes{display:flex;gap:6px;flex:0 0 auto}
-.colab-acoes button{border:1px solid #bfdbfe;background:#eff6ff;color:#2563EB;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
+.colab-acoes button{border:1px solid #e2e8f0;background:#fff;color:#2563EB;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
 .colab-acoes button.colab-excluir{border-color:#fecaca;background:#fef2f2;color:#dc2626}
-.patio-resp-btn{flex:1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;text-align:left;padding:9px 10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:14px;font-family:inherit;cursor:pointer;min-width:0;color:#334155}
-.resp-chip{background:#dbeafe;color:#1d4ed8;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}
-.resp-chip.legado{background:#e2e8f0;color:#475569}
+.patio-resp-btn{flex:1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;text-align:left;padding:2px 0;border:0;background:transparent;font-size:14px;font-family:inherit;cursor:pointer;min-width:0;color:#334155}
+.resp-chip{background:#eff6ff;color:#1d4ed8;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:600}
+.resp-chip.legado{background:#f1f5f9;color:#475569}
 .resp-vazio{color:#94a3b8}
-.resp-sel{margin-top:10px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:12px;padding:12px}
+.resp-sel{margin-top:10px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:12px;padding:12px}
 .resp-sel-titulo{font-weight:700;color:#1e293b;font-size:14px;margin-bottom:8px}
 .resp-opcao{display:flex;align-items:center;gap:10px;padding:9px 10px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;margin-top:6px;font-size:14px;color:#1e293b;cursor:pointer}
 .resp-opcao input{appearance:none;-webkit-appearance:none;width:26px;height:26px;flex:0 0 auto;margin:0;border:2px solid #94a3b8;border-radius:7px;background:#fff;cursor:pointer;position:relative;box-sizing:border-box}
@@ -8342,11 +8350,11 @@ button.patio-cont.ativo{border-color:#2563EB;box-shadow:inset 0 0 0 2px #fff,0 0
 .resp-opcao:has(input:checked){border-color:#2563EB;background:#eff6ff}
 .resp-sel-nota{font-size:12px;color:#64748b;margin-top:8px;line-height:1.45}
 .sio-ico{flex:0 0 auto;vertical-align:-4px}
-.patio-item.retrabalho{border:1px solid #f0c4c4;background:#fdf6f6}
+.patio-item.retrabalho{border:1px solid #f0c4c4;background:#fdf6f6;box-shadow:inset 4px 0 #e5a3a3,0 1px 3px rgba(15,23,42,.05)}
 .patio-retrabalho-selo{display:inline-block;background:#f6e3e3;color:#a63d3d;font-size:12px;font-weight:800;letter-spacing:.06em;border-radius:999px;padding:4px 11px;margin-top:8px}
-.patio-resp-btn.travado{cursor:default;background:#f8fafc;border-style:dashed}
+.patio-resp-btn.travado{cursor:default;background:transparent}
 .resp-travado-nota{font-size:12px;color:#a63d3d;font-weight:700;margin-top:5px}
-.retrab-custo{margin-top:10px;border:1px solid #fecaca;background:#fff;border-radius:12px;padding:12px}
+.retrab-custo{margin-top:12px;border:1px solid #f0c4c4;background:#fff;border-radius:12px;padding:12px}
 .retrab-custo-titulo{font-weight:700;color:#a63d3d;font-size:14px;margin-bottom:4px}
 .retrab-custo-ajuda{font-size:12px;color:#8a6d6d;margin-bottom:8px;line-height:1.45}
 .retrab-custo input{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;font-family:inherit;box-sizing:border-box;background:#fff;margin-top:6px}
@@ -8354,7 +8362,7 @@ button.patio-cont.ativo{border-color:#2563EB;box-shadow:inset 0 0 0 2px #fff,0 0
 .retorno-opcao{display:block;width:100%;text-align:left;border:1px solid #e2e8f0;background:#fff;border-radius:14px;padding:14px;margin-top:10px;cursor:pointer;font-family:inherit;box-sizing:border-box}
 .retorno-opcao b{display:block;font-size:16px;color:#1e293b}
 .retorno-opcao span{display:block;font-size:13px;color:#64748b;margin-top:3px;line-height:1.45}
-.retorno-opcao.retrab{border-color:#fecaca;background:#fef2f2}
+.retorno-opcao.retrab{border-color:#f0c4c4;background:#fdf6f6}
 .retorno-opcao.retrab b{color:#b91c1c}
 #retornoMotivo{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;font-family:inherit;box-sizing:border-box;background:#fff;margin-top:10px}
 </style>
@@ -8384,7 +8392,7 @@ button.patio-cont.ativo{border-color:#2563EB;box-shadow:inset 0 0 0 2px #fff,0 0
  var ORDEM=['aguardando','em_servico','pronto','entregue'];
  var ROTULO={aguardando:'Aguardando',em_servico:'Em serviço',pronto:'Pronto',entregue:'Entregue'};
  var ICO_CHAVE='<svg class="sio-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8 20 3"/><path d="M16.5 6.5 19.5 9.5"/><path d="M13.8 9.2 16.3 11.7"/></svg>';
- var ICO_CEDULA='<svg class="sio-ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="1.8" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2.5"/><circle cx="12" cy="12" r="3"/></svg>';
+ var ICO_CEDULA='<svg class="sio-ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2.5"/><circle cx="12" cy="12" r="3"/></svg>';
  var ICO_DOC='<svg class="sio-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5h8L19 7.5v14H6z"/><path d="M13.5 2.5v5.5H19"/><path d="M9 12h6M9 15.5h6"/></svg>';
  var AVANCAR={aguardando:'▶ Iniciar serviço',em_servico:'✔ Marcar pronto',pronto:ICO_CHAVE+' Marcar entregue'};
  function registros(){
@@ -8588,10 +8596,11 @@ button.patio-cont.ativo{border-color:#2563EB;box-shadow:inset 0 0 0 2px #fff,0 0
      +(retAtivo?htmlResponsaveisRetrabalho(retAtivo,idx):'')
      +(retAtivo?htmlCustoRetrabalho(retAtivo,idx):'')
      +'<div class="patio-acoes">';
-    if(st!=='aguardando')html+='<button type="button" class="sio-btn sio-btn-soft" onclick="patioVoltar('+idx+')">↩ Voltar</button>';
+    if(st!=='aguardando')html+='<button type="button" class="sio-btn patio-voltar" onclick="patioVoltar('+idx+')">↩ Voltar</button>';
     html+='<button type="button" class="sio-btn sio-btn-primary" onclick="patioAvancar('+idx+')">'+AVANCAR[st]+'</button></div>';
-    if(st==='pronto')html+='<div class="patio-acoes"><button type="button" class="sio-btn" style="background:#22C55E;border-color:#22C55E;color:#fff" onclick="patioAvisarWhatsApp('+idx+')">Avisar no WhatsApp</button></div>';
-    html+='<button type="button" class="patio-tirar" onclick="patioTirarDoPatio('+idx+')">Excluir do pátio</button>';
+    html+='<div class="patio-whats-row">';
+    if(st==='pronto')html+='<button type="button" class="patio-whats" onclick="patioAvisarWhatsApp('+idx+')">Avisar no WhatsApp</button>';
+    html+='<button type="button" class="patio-tirar" onclick="patioTirarDoPatio('+idx+')">Excluir do pátio</button></div>';
     return html+'</div>';
    }).join('');
   }
@@ -8745,12 +8754,12 @@ button.patio-cont.ativo{border-color:#2563EB;box-shadow:inset 0 0 0 2px #fff,0 0
    html+=pendentes.map(function(o){
     var suf=sufixoId(o.id);
     var parcial=recebidoDe(o)>0;
-    return '<div class="patio-item">'
+    return '<div class="patio-item '+o.patioStatus+'">'
      +'<div class="patio-linha"><span class="patio-veiculo">'+escapeHtml((o.veiculo||'Veículo')+(o.placa?' · '+o.placa:''))+'</span><span class="patio-status '+o.patioStatus+'">'+ROTULO[o.patioStatus]+'</span></div>'
      +'<div class="patio-dados">'+escapeHtml(o.cliente||'Cliente')+(o.numOrcamento?' · OS nº '+escapeHtml(o.numOrcamento):'')+'</div>'
      +htmlValores(o)
      +htmlHistorico(o,false)
-     +'<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-soft" onclick="recebimentoMostrarPagamento('+idJs(o.id)+')">'+ICO_CEDULA+' '+(parcial?'Receber restante':'Receber pagamento')+'</button></div>'
+     +'<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-primary" onclick="recebimentoMostrarPagamento('+idJs(o.id)+')">'+ICO_CEDULA+' '+(parcial?'Receber restante':'Receber pagamento')+'</button></div>'
      +'<div class="patio-pag" id="recebPag-'+suf+'" style="display:none"><div class="patio-pag-linha">'
      +'<select id="recebForma-'+suf+'"><option>Pix</option><option>Cartão</option><option>Dinheiro</option></select>'
      +'<input type="number" step="0.01" min="0" id="recebValor-'+suf+'" value="'+saldoDe(o).toFixed(2)+'"></div>'
@@ -8763,7 +8772,7 @@ button.patio-cont.ativo{border-color:#2563EB;box-shadow:inset 0 0 0 2px #fff,0 0
    html+='<div class="patio-vazio">Nenhum pagamento recebido ainda.</div>';
   }else{
    html+=recebidas.map(function(o){
-    return '<div class="patio-item">'
+    return '<div class="patio-item pronto">'
      +'<div class="patio-linha"><span class="patio-veiculo">'+escapeHtml((o.veiculo||'Veículo')+(o.placa?' · '+o.placa:''))+'</span><span class="patio-status pronto">✔ Pago</span></div>'
      +'<div class="patio-dados">'+escapeHtml(o.cliente||'Cliente')+(o.numOrcamento?' · OS nº '+escapeHtml(o.numOrcamento):'')+'</div>'
      +htmlValores(o)
