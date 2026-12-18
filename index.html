@@ -8366,6 +8366,77 @@ button.patio-cont.ativo span{font-weight:700}
 .retorno-opcao.retrab b{color:#b91c1c}
 #retornoMotivo{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;font-family:inherit;box-sizing:border-box;background:#fff;margin-top:10px}
 </style>
+<style id="sioDesktopCss">
+/* =====================================================================
+   NOTEBOOK / DESKTOP (tela larga): o mesmo index se reorganiza.
+   TODAS as regras ficam dentro desta media query — no celular
+   (abaixo de 1024px) nada muda. Somente visual; nenhuma lógica.
+   ===================================================================== */
+@media (min-width: 1024px) {
+  /* ---- Menu lateral sempre visível, fixo à esquerda ---- */
+  body { padding: 24px 32px 40px 312px; }
+  #sioMenuLateral { transform: none; width: 280px; box-shadow: 1px 0 0 #e2e8f0; }
+  #sioMenuOverlay { display: none !important; }
+  body.sio-menu-aberto { overflow: auto; }
+  .top-bar .btn-menu-sio { display: none; }
+  .sio-menu-item { padding: 13px 14px; }
+  .sio-menu-item:hover { background: #eff6ff; }
+  /* Sem menu sobre a tela de login / aviso de vencimento */
+  body:has(#telaLoginFirebase[style*="flex"]) #sioMenuLateral,
+  body:has(#avisoVencimento[style*="flex"]) #sioMenuLateral { display: none; }
+
+  /* ---- Conteúdo principal aproveitando a largura ---- */
+  .container { max-width: 1180px; margin: 0 auto; }
+  #orcamentoForm fieldset { padding: 20px; }
+  #orcamentoForm .form-row > .form-group { flex: 1 1 0; min-width: 0; }
+  #orcamentoForm #tabelaPecas tbody { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  #orcamentoForm #tabelaPecas tbody tr { margin-bottom: 0; height: fit-content; }
+  #orcamentoForm > button { max-width: 520px; }
+  #orcamentoForm .actions-bar { max-width: 520px; }
+  .totals-summary { max-width: 560px; margin-left: auto; }
+  .bottom-actions { grid-template-columns: repeat(3, 1fr); }
+
+  /* ---- Janelas (modais) ao lado do menu, mais largas e centradas ---- */
+  .modal { left: 280px; width: calc(100% - 280px); }
+  .modal-content { margin: 32px auto; }
+  .modal-sio { max-width: 860px; padding: 20px; }
+  #modalChecklist .modal-content { max-width: 980px; padding: 20px; }
+  #modalPatio, #modalRecebimento, #modalRetornoPatio, #modalLembretesOleo { left: 280px; padding: 28px; }
+  .patio-card { max-width: 1180px; padding: 24px; }
+  #modalRetornoPatio .patio-card { max-width: 560px; }
+  .oleo-card { max-width: 860px; padding: 24px; }
+
+  /* ---- Pátio e Recebimento: cards em 2 colunas ---- */
+  #listaPatio, #listaRecebimento { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  #listaPatio .patio-item, #listaRecebimento .patio-item { margin-top: 0; }
+  #listaPatio .patio-vazio, #listaRecebimento .patio-vazio,
+  #listaRecebimento .receb-titulo { grid-column: 1 / -1; }
+  .patio-contadores { max-width: 640px; }
+
+  /* ---- Agendamento: calendário e lista do dia lado a lado ---- */
+  #modalAgendaVeiculos .modal-content { display: grid; grid-template-columns: 1.15fr .85fr; gap: 0 18px; align-items: start; }
+  #modalAgendaVeiculos .modal-head,
+  #modalAgendaVeiculos .modal-content > .sio-btn,
+  #modalAgendaVeiculos #agAviso { grid-column: 1 / -1; }
+  .ag-dia { height: 72px; }
+
+  /* ---- Faturamento e Histórico aproveitando a largura ---- */
+  .sio-lista { max-height: 440px; }
+  .hist-lista { max-height: 70vh; }
+  #listaHistorico { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+  #listaHistorico .card-historico-item { margin-bottom: 0; }
+
+  /* ---- Checklist: passos na lateral, desenho maior ---- */
+  .checklist-layout { flex-direction: row; }
+  .checklist-sidebar { width: 210px; flex: 0 0 auto; flex-direction: column; overflow-x: visible; border-bottom: 0; border-right: 1px solid #e0e0e0; }
+  .checklist-content { flex: 1; min-width: 0; padding: 16px; }
+  .car-model-preview { min-height: 340px; }
+  .car-model-image { max-height: 320px; }
+}
+@media print {
+  #sioMenuLateral, #sioMenuOverlay { display: none !important; }
+}
+</style>
 <div id="modalPatio" role="dialog" aria-modal="true" aria-label="Pátio da oficina">
  <div class="patio-card">
   <div class="patio-topo"><div><h2>Pátio da oficina</h2><p>Carros das Ordens de Serviço. Um toque avança: aguardando → em serviço → pronto → entregue.</p></div><button type="button" class="patio-fechar" onclick="fecharPatio()" aria-label="Fechar">&times;</button></div>
