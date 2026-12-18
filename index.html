@@ -8389,8 +8389,70 @@ button.patio-cont.ativo span{font-weight:700}
   .container { max-width: 1180px; margin: 0 auto; }
   #orcamentoForm fieldset { padding: 20px; }
   #orcamentoForm .form-row > .form-group { flex: 1 1 0; min-width: 0; }
-  #orcamentoForm #tabelaPecas tbody { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  #orcamentoForm #tabelaPecas tbody tr { margin-bottom: 0; height: fit-content; }
+  /* Itens em LINHA horizontal única (estilo referência): descrição à
+     esquerda, operações, valores, total e lixeira na mesma linha. */
+  #orcamentoForm #tabelaPecas tbody { display: block; }
+  #orcamentoForm #tabelaPecas tbody tr {
+    margin-bottom: 8px; padding: 10px 14px; border-radius: 10px;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  #orcamentoForm #tabelaPecas tbody tr:hover {
+    border-color: #c7d7ea; box-shadow: 0 2px 8px rgba(15, 23, 42, .06);
+  }
+  #orcamentoForm #tabelaPecas tbody td {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
+  }
+  /* Descrição flexível à esquerda */
+  #orcamentoForm .input-descricao-wrapper { flex: 1 1 190px; min-width: 140px; width: auto; }
+  #orcamentoForm .input-descricao-wrapper input { height: 40px; padding: 8px 12px; }
+  /* Operações Troca / Reparo / Pintura como botões na linha */
+  #orcamentoForm .checkboxes-row-mobile {
+    flex: none; gap: 6px; background: transparent; padding: 0; margin: 0;
+  }
+  #orcamentoForm .checkbox-item-mobile {
+    flex: none; height: 40px; padding: 0 13px; border-radius: 8px;
+    border: 1px solid #cbd5e1; background: #fff; color: #334155;
+  }
+  #orcamentoForm .checkbox-item-mobile:hover { border-color: var(--btn-azul); color: var(--btn-azul); }
+  #orcamentoForm .checkbox-item-mobile.ativo {
+    background: var(--btn-azul); border-color: var(--btn-azul); color: #fff;
+  }
+  #orcamentoForm .check-icon { width: 15px; height: 15px; line-height: 15px; }
+  /* Valor Peça / Mão de Obra compactos na linha, rótulo pequeno acima */
+  #orcamentoForm .valores-row-mobile { flex: none; gap: 8px; margin: 0; align-items: flex-end; }
+  #orcamentoForm .valores-row-mobile .field-box { flex: none; width: 118px; }
+  #orcamentoForm .valores-row-mobile label {
+    display: block; font-size: 10px; font-weight: 600; color: #64748b;
+    margin: 0 0 3px 2px; white-space: nowrap;
+  }
+  #orcamentoForm .valores-row-mobile input {
+    width: 100%; height: 40px; padding: 8px 10px; text-align: right; box-sizing: border-box;
+  }
+  /* Total do item + lixeira fechando a linha */
+  #orcamentoForm .card-bottom-mobile {
+    flex: none; gap: 4px; margin: 0 0 0 auto; padding: 0; border: 0;
+  }
+  #orcamentoForm .total-item { font-size: 0; white-space: nowrap; text-align: right; }
+  #orcamentoForm .total-item .total-linha { font-size: 16px; }
+  #orcamentoForm .btn-lixeira { width: 36px; height: 40px; border-radius: 8px; }
+  #orcamentoForm .btn-lixeira:hover { background: #fef2f2; }
+  /* Perfil seguradora: operações por hora também em linha */
+  body.perfil-seguradora #orcamentoForm .ops-seg { flex: none; margin: 0; }
+  #orcamentoForm .ops-seg-grid { display: flex; gap: 6px; align-items: flex-start; }
+  #orcamentoForm .op-seg { padding: 0; border: 0; background: transparent; }
+  #orcamentoForm .op-seg-btn {
+    min-width: 46px; height: 40px; padding: 0 11px; border-radius: 8px;
+    border: 1px solid #cbd5e1; background: #fff; color: #334155;
+  }
+  #orcamentoForm .op-seg-btn:hover { border-color: var(--btn-azul); color: var(--btn-azul); }
+  #orcamentoForm .op-seg-btn.ativo { background: var(--btn-azul); border-color: var(--btn-azul); color: #fff; }
+  #orcamentoForm .op-seg-troca .op-seg-btn { width: auto; }
+  #orcamentoForm .op-seg-hrs { flex: none; width: 76px; }
+  #orcamentoForm .op-seg-horas { height: 40px; border-radius: 8px; font-size: 14px; }
+  #orcamentoForm .op-seg-valor { margin-top: 3px; font-size: 11px; }
+  #orcamentoForm .op-seg-aviso { margin-top: 4px; text-align: left; }
+  /* Botão de cascata (seguradora) desce para baixo da linha do item */
+  body.perfil-seguradora #orcamentoForm .casc-toggle.tem { flex: 1 1 100%; order: 10; margin-top: 2px; }
   #orcamentoForm > button { max-width: 520px; }
   #orcamentoForm .actions-bar { max-width: 520px; }
   .totals-summary { max-width: 560px; margin-left: auto; }
@@ -8432,6 +8494,20 @@ button.patio-cont.ativo span{font-weight:700}
   .checklist-content { flex: 1; min-width: 0; padding: 16px; }
   .car-model-preview { min-height: 340px; }
   .car-model-image { max-height: 320px; }
+}
+/* Notebook menor (1024–1279px): a linha do item encolhe sem quebrar */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  #orcamentoForm #tabelaPecas tbody td { gap: 6px; }
+  #orcamentoForm .input-descricao-wrapper { flex-basis: 125px; min-width: 100px; }
+  #orcamentoForm .checkbox-item-mobile { padding: 0 8px; font-size: 12px; }
+  #orcamentoForm .check-icon { display: none; }
+  #orcamentoForm .valores-row-mobile { gap: 6px; }
+  #orcamentoForm .valores-row-mobile .field-box { width: 88px; }
+  #orcamentoForm .valores-row-mobile input { padding: 8px 7px; font-size: 14px; }
+  #orcamentoForm .total-item .total-linha { font-size: 14px; }
+  #orcamentoForm .btn-lixeira { width: 32px; }
+  #orcamentoForm .op-seg-btn { min-width: 40px; padding: 0 8px; font-size: 12px; }
+  #orcamentoForm .op-seg-hrs { width: 64px; }
 }
 @media print {
   #sioMenuLateral, #sioMenuOverlay { display: none !important; }
