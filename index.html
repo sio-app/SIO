@@ -1520,6 +1520,23 @@
             font-size: 12px !important;
             font-weight: 600 !important;
         }
+        #linhaResponsaveisOS {
+            display: none;
+            text-align: center;
+            margin-top: 8px;
+            font-size: 13px;
+            color: #475569;
+            line-height: 1.45;
+        }
+        #linhaResponsaveisOS b { color: #1e293b; }
+        #linhaRetrabalhoOS {
+            display: none;
+            text-align: center;
+            margin-top: 6px;
+            font-size: 13px;
+            color: #b91c1c;
+            line-height: 1.45;
+        }
 
         /* ---- Campos ---- */
         #orcamentoForm label,
@@ -2240,6 +2257,9 @@ body.sio-menu-aberto{overflow:hidden}
             <div class="status-wrap">
                 <span id="lblStatusExecucao">Status: Em aberto</span>
             </div>
+            <div id="linhaResponsaveisOS"></div>
+            <div id="linhaRetrabalhoOS"></div>
+            <button type="button" id="btnEnviarPatio" class="sio-btn sio-btn-soft" style="display: none; margin-top: 10px;" onclick="enviarOSAtualParaPatio()"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto"><rect x="2" y="2" width="20" height="20" rx="5" fill="#2563EB"/><text x="12" y="17.5" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#fff">P</text></svg> Enviar para o pátio</button>
         </fieldset>
 
         <fieldset>
@@ -2597,6 +2617,9 @@ body.sio-menu-aberto{overflow:hidden}
         <div class="sio-card" style="font-size: 13px; line-height: 1.8;">
             <div style="display:flex; justify-content:space-between;"><span>Total de Peças:</span><b id="lblFatTotalPecas">R$ 0,00</b></div>
             <div style="display:flex; justify-content:space-between;"><span>Total de Mão de Obra:</span><b id="lblFatTotalMO">R$ 0,00</b></div>
+            <div style="display:flex; justify-content:space-between; border-top:1px dashed #cbd5e1; margin-top:6px; padding-top:6px;"><span>Recebido no período:<br><small style="color:#64748b;">lançamentos do Recebimento no período</small></span><b id="lblFatRecebidoPeriodo" style="color:#15803d;">R$ 0,00</b></div>
+            <div style="display:flex; justify-content:space-between;"><span>A receber hoje:<br><small style="color:#64748b;">saldo em aberto das OS prontas/entregues</small></span><b id="lblFatAReceberHoje" style="color:#b45309;">R$ 0,00</b></div>
+            <div style="display:flex; justify-content:space-between;"><span>Prejuízo com retrabalho no período:<br><small style="color:#64748b;">custos de retornos por reclamação/garantia</small></span><b id="lblFatPrejuizoRetrabalho" style="color:#dc2626;">R$ 0,00</b></div>
         </div>
 
         <div id="listaFaturamento" class="sio-card sio-lista"></div>
@@ -2668,6 +2691,31 @@ body.sio-menu-aberto{overflow:hidden}
                 <option value="mecanica">Mecânica</option>
                 <option value="seguradora">Funilaria e Pintura Hora Técnica</option>
             </select>
+        </div>
+
+        <div class="sio-card">
+            <div class="sio-card-title">Colaboradores</div>
+            <p style="margin: 0 0 10px 0; font-size: 13px; color: #64748b;">Cadastre quem trabalha na oficina. No Pátio, o campo Responsáveis mostra esta lista para marcar quem trabalhou em cada veículo.</p>
+            <div id="listaColaboradores"></div>
+            <div class="form-row" style="margin-top: 10px;">
+                <div class="form-group half">
+                    <label for="cfgColabNome">Nome do colaborador:</label>
+                    <input type="text" id="cfgColabNome" placeholder="Ex.: João">
+                </div>
+                <div class="form-group half">
+                    <label for="cfgColabFuncao">Função:</label>
+                    <input type="text" id="cfgColabFuncao" list="funcoesSugeridas" placeholder="Ex.: Funileiro">
+                    <datalist id="funcoesSugeridas">
+                        <option value="Funileiro"></option>
+                        <option value="Pintor"></option>
+                        <option value="Montador"></option>
+                        <option value="Mecânico"></option>
+                        <option value="Polidor"></option>
+                    </datalist>
+                </div>
+            </div>
+            <button type="button" id="btnColabSalvar" class="sio-btn sio-btn-soft" onclick="salvarColaborador()">Adicionar colaborador</button>
+            <button type="button" id="btnColabCancelar" class="sio-btn" style="display: none; margin-top: 10px;" onclick="cancelarEdicaoColaborador()">Cancelar edição</button>
         </div>
 
         <div class="sio-card">
@@ -2976,7 +3024,8 @@ body.sio-menu-aberto{overflow:hidden}
         telefone: "(00) 00000-0000",
         logo: "",
         cor: "#2563EB",
-        corFonteSec: "#2563EB"
+        corFonteSec: "#2563EB",
+        colaboradores: []
     };
 
     let TEXTO_LEGENDA_OPERACOES = "Operações: [ T = Troca | R = Reparo | P = Pintura ]";
@@ -3224,12 +3273,100 @@ body.sio-menu-aberto{overflow:hidden}
         document.getElementById('cfgLogoFile').value = '';
         atualizarBotaoExcluirLogo();
         atualizarCartaoSenhaFat();
+        cancelarEdicaoColaborador();
+        renderizarColaboradores();
         document.getElementById('modalConfigOficina').style.display = 'block';
     }
 
     function fecharConfigOficina() {
         document.getElementById('modalConfigOficina').style.display = 'none';
     }
+
+    // Colaboradores da oficina: ficam na configuracao (config.colaboradores) e
+    // sincronizam entre aparelhos junto dela. O Patio usa esta lista para
+    // marcar os responsaveis de cada veiculo.
+    let editandoColaboradorId = null;
+
+    function normalizarColaboradores(lista) {
+        if (!Array.isArray(lista)) return [];
+        return lista
+            .filter(c => c && typeof c === 'object' && String(c.nome || '').trim())
+            .map(c => ({ id: String(c.id || ('colab' + Math.random().toString(36).slice(2, 10))), nome: String(c.nome).trim(), funcao: String(c.funcao || '').trim() }));
+    }
+
+    function obterColaboradores() {
+        return normalizarColaboradores(obterConfig().colaboradores);
+    }
+
+    function persistirColaboradores(lista) {
+        const cfg = Object.assign({}, obterConfig(), { colaboradores: normalizarColaboradores(lista) });
+        localStorage.setItem(chaveLS('config_oficina_sistema'), JSON.stringify(cfg));
+        salvarConfigNaNuvem(cfg);
+        renderizarColaboradores();
+    }
+
+    function renderizarColaboradores() {
+        const el = document.getElementById('listaColaboradores');
+        if (!el) return;
+        const lista = obterColaboradores();
+        if (!lista.length) {
+            el.innerHTML = '<p style="margin:0;font-size:13px;color:#64748b;">Nenhum colaborador cadastrado ainda.</p>';
+            return;
+        }
+        el.innerHTML = lista.map(c =>
+            '<div class="colab-linha"><span><b>' + escapeHtml(c.nome) + '</b>' + (c.funcao ? ' — ' + escapeHtml(c.funcao) : '') + '</span>'
+            + '<span class="colab-acoes"><button type="button" onclick="editarColaborador(\'' + c.id + '\')">Editar</button>'
+            + '<button type="button" class="colab-excluir" onclick="excluirColaborador(\'' + c.id + '\')">Excluir</button></span></div>'
+        ).join('');
+    }
+
+    function salvarColaborador() {
+        const nome = document.getElementById('cfgColabNome').value.trim();
+        const funcao = document.getElementById('cfgColabFuncao').value.trim();
+        if (!nome) { alert('Informe o nome do colaborador.'); return; }
+        const lista = obterColaboradores();
+        if (editandoColaboradorId) {
+            const i = lista.findIndex(c => c.id === editandoColaboradorId);
+            if (i >= 0) lista[i] = { id: lista[i].id, nome: nome, funcao: funcao };
+        } else {
+            lista.push({ id: 'colab' + Date.now() + Math.floor(Math.random() * 1000), nome: nome, funcao: funcao });
+        }
+        persistirColaboradores(lista);
+        cancelarEdicaoColaborador();
+    }
+
+    function editarColaborador(id) {
+        const c = obterColaboradores().find(x => x.id === id);
+        if (!c) return;
+        editandoColaboradorId = c.id;
+        document.getElementById('cfgColabNome').value = c.nome;
+        document.getElementById('cfgColabFuncao').value = c.funcao;
+        document.getElementById('btnColabSalvar').innerText = 'Salvar alterações';
+        document.getElementById('btnColabCancelar').style.display = 'flex';
+        document.getElementById('cfgColabNome').focus();
+    }
+
+    function cancelarEdicaoColaborador() {
+        editandoColaboradorId = null;
+        const nome = document.getElementById('cfgColabNome');
+        const funcao = document.getElementById('cfgColabFuncao');
+        if (nome) nome.value = '';
+        if (funcao) funcao.value = '';
+        const btn = document.getElementById('btnColabSalvar');
+        if (btn) btn.innerText = 'Adicionar colaborador';
+        const btnCancelar = document.getElementById('btnColabCancelar');
+        if (btnCancelar) btnCancelar.style.display = 'none';
+    }
+
+    function excluirColaborador(id) {
+        const lista = obterColaboradores();
+        const c = lista.find(x => x.id === id);
+        if (!c) return;
+        if (!confirm('Excluir o colaborador ' + c.nome + (c.funcao ? ' (' + c.funcao + ')' : '') + ' do cadastro? Os veículos em que ele já foi marcado como responsável continuam com o nome registrado.')) return;
+        if (editandoColaboradorId === id) cancelarEdicaoColaborador();
+        persistirColaboradores(lista.filter(x => x.id !== id));
+    }
+
 
     // Envia a configuração da oficina para o Firestore: oficinas/UID/configuracoes/oficina
     function salvarConfigNaNuvem(cfg) {
@@ -3377,6 +3514,7 @@ body.sio-menu-aberto{overflow:hidden}
             const cfgSenha = obterConfig();
             novaCfg.senhaFatHash = cfgSenha.senhaFatHash || '';
             novaCfg.senhaFatSalt = cfgSenha.senhaFatSalt || '';
+            novaCfg.colaboradores = normalizarColaboradores(cfgSenha.colaboradores);
             localStorage.setItem(chaveLS('config_oficina_sistema'), JSON.stringify(novaCfg));
             carregarConfigOficinaNaTela();
             fecharConfigOficina();
@@ -3454,17 +3592,101 @@ body.sio-menu-aberto{overflow:hidden}
         }
     }
 
+    // Linha somente-leitura com quem trabalhou no veículo (edição continua no Pátio).
+    // Fica visível mesmo depois da entrega, para consulta meses depois.
+    function atualizarLinhaResponsaveisOS() {
+        const linha = document.getElementById('linhaResponsaveisOS');
+        if (!linha) return;
+        const idAtivo = document.getElementById('orcamentoIdAtivo').value;
+        const registro = idAtivo ? lerHistorico().find(o => o.id == idAtivo) : null;
+        let texto = '';
+        if (registro && Array.isArray(registro.patioResponsaveis)) {
+            texto = registro.patioResponsaveis
+                .filter(r => r && typeof r === 'object' && String(r.nome || '').trim())
+                .map(r => String(r.nome).trim() + (String(r.funcao || '').trim() ? ' — ' + String(r.funcao).trim() : ''))
+                .join(', ');
+        }
+        if (!texto && registro && registro.patioResponsavel) texto = String(registro.patioResponsavel).trim();
+        if (texto) {
+            linha.innerHTML = '<b>Responsáveis:</b> ' + escapeHtml(texto);
+            linha.style.display = 'block';
+        } else {
+            linha.innerHTML = '';
+            linha.style.display = 'none';
+        }
+    }
+
+    // Linha somente-leitura com o histórico de retrabalho (retorno por reclamação/garantia).
+    function atualizarLinhaRetrabalhoOS() {
+        const linha = document.getElementById('linhaRetrabalhoOS');
+        if (!linha) return;
+        const idAtivo = document.getElementById('orcamentoIdAtivo').value;
+        const registro = idAtivo ? lerHistorico().find(o => o.id == idAtivo) : null;
+        const lista = (registro && Array.isArray(registro.retrabalhos))
+            ? registro.retrabalhos.filter(r => r && typeof r === 'object')
+            : [];
+        if (!lista.length) {
+            linha.innerHTML = '';
+            linha.style.display = 'none';
+            return;
+        }
+        const fmt = function(v) { return (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); };
+        let total = 0;
+        const partes = lista.map(r => {
+            const custo = Math.round((Number(r.custo) || 0) * 100) / 100;
+            total += custo;
+            const dataTxt = r.dataRetorno ? new Date(r.dataRetorno).toLocaleDateString('pt-BR') : '';
+            let parte = 'retorno em ' + dataTxt + ' — custo/prejuízo ' + fmt(custo);
+            if (String(r.motivo || '').trim()) parte += ' (' + String(r.motivo).trim() + ')';
+            const respRet = Array.isArray(r.responsaveis)
+                ? r.responsaveis.filter(x => x && typeof x === 'object' && String(x.nome || '').trim())
+                    .map(x => String(x.nome).trim() + (String(x.funcao || '').trim() ? ' — ' + String(x.funcao).trim() : '')).join(', ')
+                : '';
+            if (respRet) parte += ' · Responsáveis pelo retrabalho: ' + respRet;
+            if (!r.encerradoEm) parte += ' · em andamento';
+            return parte;
+        });
+        let texto = 'Retrabalho: ' + partes.join('; ');
+        if (lista.length > 1) texto += ' · prejuízo total ' + fmt(total);
+        linha.innerHTML = '<b>Retrabalho:</b> ' + escapeHtml(texto.replace(/^Retrabalho: /, ''));
+        linha.style.display = 'block';
+    }
+
     function atualizarStatusTela() {
+        atualizarLinhaResponsaveisOS();
+        atualizarLinhaRetrabalhoOS();
         const tipo = document.getElementById('tipoDocumento').value;
         const lbl = document.getElementById('lblStatusExecucao');
+        const btnPatio = document.getElementById('btnEnviarPatio');
         if (tipo === 'ORDEM DE SERVIÇO') {
-            lbl.innerText = "Status: Serviço Concluído";
-            lbl.style.color = "#2e7d32";
-            lbl.style.background = "#e8f5e9";
+            // Status real do patio, quando a OS ja entrou nele
+            const idAtivo = document.getElementById('orcamentoIdAtivo').value;
+            const registro = idAtivo ? lerHistorico().find(o => o.id == idAtivo) : null;
+            const st = registro ? registro.patioStatus : null;
+            const rotulos = { aguardando: 'Status: Aguardando no pátio', em_servico: 'Status: Em serviço', pronto: 'Status: Pronto para retirada', entregue: 'Status: Entregue' };
+            if (st && rotulos[st]) {
+                lbl.innerText = rotulos[st];
+                lbl.style.color = st === 'pronto' || st === 'entregue' ? "#15803d" : (st === 'em_servico' ? COR_PRINCIPAL : "#b45309");
+                lbl.style.background = st === 'pronto' || st === 'entregue' ? "#dcfce7" : (st === 'em_servico' ? "#dbeafe" : "#fef3c7");
+            } else if (registro && Array.isArray(registro.retrabalhos) && registro.retrabalhos.some(r => r && !r.encerradoEm)) {
+                lbl.innerText = "Status: RETRABALHO — fora do pátio";
+                lbl.style.color = "#b91c1c";
+                lbl.style.background = "#fee2e2";
+            } else {
+                lbl.innerText = "Status: Serviço Concluído";
+                lbl.style.color = "#2e7d32";
+                lbl.style.background = "#e8f5e9";
+            }
+            if (btnPatio) {
+                const jaTeveRetrabalho = !!(registro && Array.isArray(registro.retrabalhos) && registro.retrabalhos.length);
+                btnPatio.style.display = (!st || st === 'entregue') ? 'block' : 'none';
+                btnPatio.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto"><rect x="2" y="2" width="20" height="20" rx="5" fill="#2563EB"/><text x="12" y="17.5" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#fff">P</text></svg> ' + ((st === 'entregue' || jaTeveRetrabalho) ? 'Voltar para o pátio' : 'Enviar para o pátio');
+            }
         } else {
             lbl.innerText = "Status: Em aberto (Orçamento)";
             lbl.style.color = COR_PRINCIPAL;
             lbl.style.background = "#e6f1fb";
+            if (btnPatio) btnPatio.style.display = 'none';
         }
     }
 
@@ -3675,6 +3897,35 @@ body.sio-menu-aberto{overflow:hidden}
             return acc + valP + valM;
         }, 0);
 
+        // Patio (fase 1): ao converter orcamento em OS entra como 'aguardando';
+        // OS antiga sem o campo nao entra sozinha (so pelo botao na tela da OS).
+        const tipoAtual = document.getElementById('tipoDocumento').value;
+        let patioStatus = (existente && existente.patioStatus) ? existente.patioStatus : null;
+        let patioAtualizadoEm = (existente && existente.patioAtualizadoEm) ? existente.patioAtualizadoEm : null;
+        if (tipoAtual === 'ORDEM DE SERVIÇO') {
+            if (!patioStatus && (!existente || existente.tipoDocumento !== 'ORDEM DE SERVIÇO')) {
+                patioStatus = 'aguardando';
+                patioAtualizadoEm = Date.now();
+            }
+        } else {
+            patioStatus = null;
+        }
+        // Recebimento parcial: lancamentos em 'pagamentos'; registro antigo com
+        // 'pagamento' unico e lido como um lancamento (migracao sem perda).
+        // 'pagamento' fica como resumo: soma + forma/data do ultimo lancamento.
+        let pagamentosExistentes = [];
+        if (existente && Array.isArray(existente.pagamentos)) {
+            pagamentosExistentes = existente.pagamentos
+                .filter(l => l && typeof l === 'object' && (Number(l.valor) || 0) > 0)
+                .map(l => ({ id: String(l.id || ('pg' + (l.data || ''))), forma: String(l.forma || ''), valor: Number(l.valor) || 0, data: l.data || null }));
+        }
+        if (!pagamentosExistentes.length && existente && existente.pagamento && typeof existente.pagamento === 'object' && (Number(existente.pagamento.valor) || 0) > 0) {
+            pagamentosExistentes = [{ id: 'legado-' + (existente.pagamento.data || existente.id), forma: String(existente.pagamento.forma || ''), valor: Number(existente.pagamento.valor) || 0, data: existente.pagamento.data || null }];
+        }
+        const pagamentoExistente = pagamentosExistentes.length
+            ? { forma: pagamentosExistentes[pagamentosExistentes.length - 1].forma, valor: Math.round(pagamentosExistentes.reduce((s, l) => s + l.valor, 0) * 100) / 100, data: pagamentosExistentes[pagamentosExistentes.length - 1].data }
+            : null;
+
         return {
             id: Number(idAtivo),
             atualizadoEm: Date.now(),
@@ -3699,6 +3950,27 @@ body.sio-menu-aberto{overflow:hidden}
             checklistVinculado: checklistAntigo,
             checklistsComplementares: existente && Array.isArray(existente.checklistsComplementares) ? existente.checklistsComplementares : [],
             oleoAviso: (existente && existente.oleoAviso) ? existente.oleoAviso : null,
+            patioStatus: patioStatus,
+            patioResponsavel: (existente && existente.patioResponsavel) ? String(existente.patioResponsavel) : '',
+            patioResponsaveis: (existente && Array.isArray(existente.patioResponsaveis))
+                ? existente.patioResponsaveis.filter(r => r && typeof r === 'object' && String(r.nome || '').trim()).map(r => ({ nome: String(r.nome).trim(), funcao: String(r.funcao || '').trim() }))
+                : [],
+            patioAtualizadoEm: patioAtualizadoEm,
+            pagamento: pagamentoExistente,
+            pagamentos: pagamentosExistentes,
+            retrabalhos: (existente && Array.isArray(existente.retrabalhos))
+                ? existente.retrabalhos.filter(r => r && typeof r === 'object').map(r => ({
+                    id: String(r.id || ('ret' + (r.dataRetorno || ''))),
+                    dataRetorno: r.dataRetorno || null,
+                    motivo: String(r.motivo || ''),
+                    custo: Math.round((Number(r.custo) || 0) * 100) / 100,
+                    custoDescricao: String(r.custoDescricao || ''),
+                    encerradoEm: r.encerradoEm || null,
+                    responsaveis: Array.isArray(r.responsaveis)
+                        ? r.responsaveis.filter(x => x && typeof x === 'object' && String(x.nome || '').trim()).map(x => ({ nome: String(x.nome).trim(), funcao: String(x.funcao || '').trim() }))
+                        : []
+                }))
+                : [],
             itens: Array.from(document.querySelectorAll('#tabelaPecas tbody tr')).map(linha => {
                 const desc = linha.querySelector('input[type="text"]').value.trim().toUpperCase();
                 if (!desc) return null;
@@ -6443,6 +6715,35 @@ body.sio-menu-aberto{overflow:hidden}
         return { pecas: pecas, mo: mo };
     }
 
+    // Retrabalhos de uma OS com retorno dentro do período. O prejuízo é
+    // somente o custo lançado manualmente no retrabalho (o que foi refeito)
+    // — nunca o valor/total do orçamento, pois o retrabalho pode ser parcial
+    // ou de outra reclamação.
+    function retrabalhosPeriodoOS(o, ini, fim) {
+        if (!o || !Array.isArray(o.retrabalhos)) return [];
+        const iniMs = ini ? new Date(ini + 'T00:00:00').getTime() : -Infinity;
+        const fimMs = fim ? new Date(fim + 'T23:59:59.999').getTime() : Infinity;
+        return o.retrabalhos.filter(function(r) {
+            if (!r || typeof r !== 'object' || !(Number(r.custo) > 0)) return false;
+            const tt = (r.dataRetorno === null || r.dataRetorno === undefined || r.dataRetorno === '') ? NaN : new Date(r.dataRetorno).getTime();
+            return !isNaN(tt) && tt >= iniMs && tt <= fimMs;
+        });
+    }
+    function prejuizoRetrabalhoPeriodoOS(o, ini, fim) {
+        const soma = retrabalhosPeriodoOS(o, ini, fim).reduce(function(acc, r) { return acc + (Number(r.custo) || 0); }, 0);
+        return Math.round(soma * 100) / 100;
+    }
+
+    // Listagem do faturamento: OS do período + OS com retrabalho/prejuízo no
+    // período (mesmo que a OS seja de outro período). As extras entram só com
+    // a linha do retrabalho, sem o valor do orçamento; os totais continuam
+    // só das OS do período.
+    function listagemFaturamento(historico, filtrados, ini, fim) {
+        const ids = new Set(filtrados.map(o => String(o.id)));
+        const extras = historico.filter(o => o && o.tipoDocumento === 'ORDEM DE SERVIÇO' && !ids.has(String(o.id)) && prejuizoRetrabalhoPeriodoOS(o, ini, fim) > 0);
+        return filtrados.map(o => ({ o: o, noPeriodo: true })).concat(extras.map(o => ({ o: o, noPeriodo: false })));
+    }
+
     function calcularFaturamentoPeriodo() {
         const ini = document.getElementById('fatDataInicio').value;
         const fim = document.getElementById('fatDataFim').value;
@@ -6451,19 +6752,33 @@ body.sio-menu-aberto{overflow:hidden}
         let total = filtrados.reduce((acc, o) => acc + (o.totalNum || 0), 0);
         const fmtMoeda = function(n) { return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); };
         let somaPecas = 0, somaMO = 0;
+        const listagem = listagemFaturamento(historico, filtrados, ini, fim);
         let html = "<table style='width:100%; font-size:13px; border-collapse:collapse;'><tbody>";
-        filtrados.forEach(o => {
+        listagem.forEach(function(item) {
+            const o = item.o;
             const sep = separarPecasMOFaturamento(o);
-            somaPecas += sep.pecas;
-            somaMO += sep.mo;
-            html += `<tr style='border-bottom: 1px solid #eef2f6;'><td style='padding:10px 4px;'><b>${o.numOrcamento}</b> - ${o.cliente}<div style='font-size:11px; color:#777; margin-top:2px;'>Peças: ${fmtMoeda(sep.pecas)} | Mão de Obra: ${fmtMoeda(sep.mo)}</div></td><td style='text-align:right; padding:10px 4px;'><b>${o.total}</b></td></tr>`;
+            if (item.noPeriodo) {
+                somaPecas += sep.pecas; somaMO += sep.mo;
+                html += `<tr style='border-bottom: 1px solid #eef2f6;'><td style='padding:10px 4px;'><b>${o.numOrcamento}</b> - ${o.cliente}<div style='font-size:11px; color:#777; margin-top:2px;'>Peças: ${fmtMoeda(sep.pecas)} | Mão de Obra: ${fmtMoeda(sep.mo)}</div></td><td style='text-align:right; padding:10px 4px;'><b>${o.total}</b></td></tr>`;
+            }
+            // Linha própria do retrabalho, em vermelho suave: prejuízo é só o
+            // custo lançado do que foi refeito, sem o valor do orçamento.
+            retrabalhosPeriodoOS(o, ini, fim).forEach(function(r) {
+                const motivo = String(r.motivo || '').trim();
+                const identifica = item.noPeriodo ? '' : `<b>${o.numOrcamento}</b> - ${o.cliente} · `;
+                html += `<tr style='border-bottom: 1px solid #f3e2e2;'><td colspan='2' style='padding:6px 4px 8px 14px; font-size:12px; color:#b35656;'>${identifica}Retrabalho — prejuízo: <b>${fmtMoeda(Number(r.custo) || 0)}</b>${motivo ? ' · ' + escapeHtml(motivo) : ''}</td></tr>`;
+            });
         });
         document.getElementById('lblFatTotalPecas').innerText = fmtMoeda(somaPecas);
         document.getElementById('lblFatTotalMO').innerText = fmtMoeda(somaMO);
         html += "</tbody></table>";
-        if (filtrados.length === 0) html = "<p style='text-align:center; padding: 12px; color: #777; font-size: 13px;'>Nenhum registro no período.</p>";
+        if (listagem.length === 0) html = "<p style='text-align:center; padding: 12px; color: #777; font-size: 13px;'>Nenhum registro no período.</p>";
         document.getElementById('listaFaturamento').innerHTML = html;
         document.getElementById('lblTotalFaturadoPeriodo').innerText = total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        const resumoReceb = (typeof window.sioResumoRecebimento === 'function') ? window.sioResumoRecebimento(ini, fim) : { recebidoPeriodo: 0, aReceberHoje: 0, prejuizoRetrabalhoPeriodo: 0 };
+        document.getElementById('lblFatRecebidoPeriodo').innerText = fmtMoeda(resumoReceb.recebidoPeriodo);
+        document.getElementById('lblFatAReceberHoje').innerText = fmtMoeda(resumoReceb.aReceberHoje);
+        document.getElementById('lblFatPrejuizoRetrabalho').innerText = fmtMoeda(resumoReceb.prejuizoRetrabalhoPeriodo || 0);
     }
     function gerarRelatorioFaturamentoPDF() {
         if (!window.jspdf || !window.jspdf.jsPDF) {
@@ -6476,7 +6791,8 @@ body.sio-menu-aberto{overflow:hidden}
         let historico = lerHistorico();
         let filtrados = historico.filter(o => o.tipoDocumento === 'ORDEM DE SERVIÇO' && (o.dataOS || o.data) && (!ini || (o.dataOS || o.data) >= ini) && (!fim || (o.dataOS || o.data) <= fim));
 
-        if (filtrados.length === 0) {
+        const listagemPdf = listagemFaturamento(historico, filtrados, ini, fim);
+        if (listagemPdf.length === 0) {
             alert("Nenhuma Ordem de Serviço concluída encontrada no período selecionado.");
             return;
         }
@@ -6527,29 +6843,48 @@ body.sio-menu-aberto{overflow:hidden}
 
             const fmtMoedaPdf = function(n) { return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); };
             let somaPecasPdf = 0, somaMOPdf = 0;
-            filtrados.forEach((o, index) => {
-                const linhasCliente = doc.splitTextToSize(String(o.cliente + " (" + (o.veiculo || '') + ")"), 47);
-                const alturaLinha = Math.max(8, linhasCliente.length * 3.8 + 4.2);
+            listagemPdf.forEach((item, index) => {
+                const o = item.o;
+                const retsPdf = retrabalhosPeriodoOS(o, ini, fim);
+                // Linhas próprias do retrabalho (vermelho suave): prejuízo é só
+                // o custo lançado do que foi refeito, sem o valor do orçamento.
+                const linhasRet = retsPdf.map(function(r) {
+                    const motivo = String(r.motivo || '').trim();
+                    const identifica = item.noPeriodo ? '' : (String(o.numOrcamento || '-') + ' - ' + String(o.cliente || '') + ' · ');
+                    return doc.splitTextToSize(identifica + 'Retrabalho — prejuízo: ' + fmtMoedaPdf(Number(r.custo) || 0) + (motivo ? ' · ' + motivo : ''), 176);
+                });
+                const alturaRet = linhasRet.reduce(function(acc, l) { return acc + l.length * 3.8 + 1.2; }, 0);
+                const linhasCliente = item.noPeriodo ? doc.splitTextToSize(String(o.cliente + " (" + (o.veiculo || '') + ")"), 47) : [];
+                const alturaOS = item.noPeriodo ? Math.max(8, linhasCliente.length * 3.8 + 4.2) : 0;
+                const alturaLinha = alturaOS + alturaRet;
 
                 if (y + alturaLinha > 275) { doc.addPage(); y = 20; }
-                if (index % 2 === 1) {
+                if (item.noPeriodo && index % 2 === 1) {
                     doc.setFillColor(245, 247, 250);
-                    doc.rect(14, y, 182, alturaLinha, 'F');
+                    doc.rect(14, y, 182, alturaOS, 'F');
                 }
                 doc.setTextColor(40, 40, 40);
 
-                const dataFatura = o.dataOS || o.data;
-                let dataFmt = dataFatura ? dataFatura.split('-').reverse().join('/') : '-';
-                const sepPdf = separarPecasMOFaturamento(o);
-                somaPecasPdf += sepPdf.pecas;
-                somaMOPdf += sepPdf.mo;
-                doc.text(String(o.numOrcamento || '-'), 16, y + 6);
-                doc.text(dataFmt, 30, y + 6);
-                doc.text(linhasCliente, 47, y + 6);
-                doc.text(String(o.placa || '-'), 97, y + 6);
-                doc.text(fmtMoedaPdf(sepPdf.pecas), 140, y + 6, { align: "right" });
-                doc.text(fmtMoedaPdf(sepPdf.mo), 168, y + 6, { align: "right" });
-                doc.text(String(o.total || 'R$ 0,00'), 194, y + 6, { align: "right" });
+                if (item.noPeriodo) {
+                    const dataFatura = o.dataOS || o.data;
+                    let dataFmt = dataFatura ? dataFatura.split('-').reverse().join('/') : '-';
+                    const sepPdf = separarPecasMOFaturamento(o);
+                    somaPecasPdf += sepPdf.pecas; somaMOPdf += sepPdf.mo;
+                    doc.text(String(o.numOrcamento || '-'), 16, y + 6);
+                    doc.text(dataFmt, 30, y + 6);
+                    doc.text(linhasCliente, 47, y + 6);
+                    doc.text(String(o.placa || '-'), 97, y + 6);
+                    doc.text(fmtMoedaPdf(sepPdf.pecas), 140, y + 6, { align: "right" });
+                    doc.text(fmtMoedaPdf(sepPdf.mo), 168, y + 6, { align: "right" });
+                    doc.text(String(o.total || 'R$ 0,00'), 194, y + 6, { align: "right" });
+                }
+                let yRet = y + alturaOS;
+                doc.setTextColor(179, 86, 86);
+                linhasRet.forEach(function(linhas) {
+                    doc.text(linhas, 18, yRet + 4.2);
+                    yRet += linhas.length * 3.8 + 1.2;
+                });
+                doc.setTextColor(40, 40, 40);
                 y += alturaLinha;
             });
 
@@ -6570,6 +6905,20 @@ body.sio-menu-aberto{overflow:hidden}
             doc.setFontSize(11);
             doc.setTextColor(rgbCor[0], rgbCor[1], rgbCor[2]);
             doc.text(`TOTAL FATURADO NO PERÍODO: ${totalGeral.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`, 14, y);
+            y += 8;
+
+            const resumoRecebPdf = (typeof window.sioResumoRecebimento === 'function') ? window.sioResumoRecebimento(ini, fim) : { recebidoPeriodo: 0, aReceberHoje: 0, prejuizoRetrabalhoPeriodo: 0 };
+            if (y > 270) { doc.addPage(); y = 20; }
+            doc.setFontSize(10);
+            doc.setTextColor(21, 128, 61);
+            doc.text(`RECEBIDO NO PERÍODO: ${fmtMoedaPdf(resumoRecebPdf.recebidoPeriodo)}`, 14, y);
+            y += 6;
+            doc.setTextColor(180, 83, 9);
+            doc.text(`A RECEBER HOJE (saldo em aberto das OS prontas/entregues): ${fmtMoedaPdf(resumoRecebPdf.aReceberHoje)}`, 14, y);
+            y += 6;
+            if (y > 282) { doc.addPage(); y = 20; }
+            doc.setTextColor(220, 38, 38);
+            doc.text(`PREJUÍZO COM RETRABALHO NO PERÍODO: ${fmtMoedaPdf(resumoRecebPdf.prejuizoRetrabalhoPeriodo || 0)}`, 14, y);
 
             salvarPDF(doc, `Relatorio_Faturamento_${ini || 'inicio'}_ate_${fim || 'fim'}.pdf`);
         } catch (e) {
@@ -7828,6 +8177,8 @@ body.sio-menu-aberto{overflow:hidden}
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirConfigOficina()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Configurações da oficina</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirFaturamento()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Faturamento</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirAgendaVeiculos()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>Agendamento</button>
+    <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirPatio()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.5-5A2 2 0 0 1 8.4 9.5h7.2a2 2 0 0 1 1.9 1.5L19 16"/><path d="M3 16h18v3h-2.5"/><path d="M3 19h2.5"/><circle cx="7.5" cy="19" r="1.6"/><circle cx="16.5" cy="19" r="1.6"/></svg>Pátio</button>
+    <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirRecebimento()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/></svg>Recebimento</button>
     <button type="button" class="sio-menu-item sio-menu-oleo" onclick="fecharMenuLateralSio();abrirLembretesOleo()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.2 6 11a6 6 0 0 1-12 0c0-4.8 6-11 6-11z"/></svg>Lembretes de óleo <span id="badgeLembretesOleo" class="sio-menu-badge" style="display:none">0</span></button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirAutopecas()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Autopeças (cotação)</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirChatSio()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M9.5 10a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.8-1.1 1.6"/><circle cx="12" cy="16.6" r=".6" fill="currentColor"/></svg>Ajuda</button>
@@ -7935,6 +8286,636 @@ body.sio-menu-aberto{overflow:hidden}
   marcarAvisoOleo(x.o.id,'avisado'+x.etapa);
  };
  document.addEventListener('DOMContentLoaded',function(){setTimeout(atualizarBadgeLembretesOleo,800);setInterval(atualizarBadgeLembretesOleo,60000);});
+})();
+</script>
+<style id="patioCss">
+#modalPatio,#modalRecebimento{display:none;position:fixed;inset:0;z-index:2147482100;background:rgba(15,23,42,.55);overflow:auto;padding:18px 12px}
+.patio-card{max-width:640px;margin:0 auto;background:#f8fafc;border-radius:18px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.patio-topo{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.patio-topo h2{margin:0;color:#1e293b;font-size:20px}.patio-topo p{margin:5px 0 0;color:#64748b;font-size:13px;line-height:1.4}
+.patio-fechar{border:0;background:#e2e8f0;width:36px;height:36px;border-radius:50%;font-size:22px;cursor:pointer;flex:0 0 auto}
+.patio-contadores{display:flex;gap:8px;margin-top:14px}
+.patio-cont{flex:1;border-radius:14px;padding:10px 12px;text-align:center}
+.patio-cont b{display:block;font-size:24px;line-height:1.1}.patio-cont span{font-size:12px;font-weight:700}
+.patio-cont.aguardando{background:#fef3c7;color:#b45309}.patio-cont.em_servico{background:#dbeafe;color:#1d4ed8}.patio-cont.pronto{background:#dcfce7;color:#15803d}.patio-cont.todos{background:#e2e8f0;color:#334155}
+button.patio-cont{border:2px solid transparent;font-family:inherit;cursor:pointer;box-sizing:border-box}
+button.patio-cont.ativo{border-color:#2563EB;box-shadow:inset 0 0 0 2px #fff,0 0 0 2px #2563EB}
+.patio-tirar{margin-top:10px;width:100%;background:#fff;border:1px solid #fecaca;color:#b91c1c;border-radius:12px;padding:10px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
+.patio-item{border:1px solid #e2e8f0;background:#fff;border-radius:14px;padding:14px;margin-top:10px;box-sizing:border-box}
+.patio-item.pronto{border-color:#22c55e;background:#f0fdf4}
+.patio-linha{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.patio-veiculo{font-weight:700;color:#0f172a}.patio-dados{color:#475569;font-size:13px;margin-top:4px;line-height:1.45}
+.patio-status{flex:0 0 auto;font-size:11px;font-weight:700;border-radius:999px;padding:4px 8px}
+.patio-status.aguardando{background:#fef3c7;color:#b45309}.patio-status.em_servico{background:#dbeafe;color:#1d4ed8}.patio-status.pronto{background:#dcfce7;color:#15803d}.patio-status.entregue{background:#e2e8f0;color:#475569}
+.receb-titulo{margin:18px 2px 0;color:#1e293b;font-size:16px;font-weight:700}
+.patio-resp{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:#475569}
+.patio-resp input{flex:1;padding:9px 10px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;font-family:inherit;box-sizing:border-box;min-width:0}
+.patio-acoes{display:flex;gap:8px;margin-top:10px}
+.patio-acoes .sio-btn{flex:1;width:auto}
+.patio-pag{margin-top:10px;border-top:1px dashed #cbd5e1;padding-top:10px}
+.patio-pag-linha{display:flex;gap:8px}
+.patio-pag select,.patio-pag input{flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;font-family:inherit;box-sizing:border-box;min-width:0;background:#fff}
+.patio-pago{margin-top:10px;font-size:13px;color:#15803d;font-weight:700}
+.receb-valores{margin-top:10px;display:grid;gap:6px}
+.receb-valor{display:flex;justify-content:space-between;gap:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:14px;color:#334155}
+.receb-valor b{color:#0f172a}.receb-valor .verde{color:#15803d}.receb-valor .laranja{color:#b45309}
+.receb-hist{margin-top:10px;font-size:13px;color:#475569}
+.receb-hist-titulo{font-weight:700;color:#334155;margin-bottom:4px}
+.receb-lanc{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed #e2e8f0}
+.receb-lanc-acoes{display:flex;gap:6px;flex:0 0 auto}
+.receb-lanc-acoes button{border:1px solid #bfdbfe;background:#eff6ff;color:#2563EB;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
+.receb-corr{margin-top:6px}
+.patio-vazio{text-align:center;color:#64748b;padding:28px 12px;font-size:14px;line-height:1.5}
+.colab-linha{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px dashed #e2e8f0;font-size:14px;color:#1e293b}
+.colab-acoes{display:flex;gap:6px;flex:0 0 auto}
+.colab-acoes button{border:1px solid #bfdbfe;background:#eff6ff;color:#2563EB;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
+.colab-acoes button.colab-excluir{border-color:#fecaca;background:#fef2f2;color:#dc2626}
+.patio-resp-btn{flex:1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;text-align:left;padding:9px 10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:14px;font-family:inherit;cursor:pointer;min-width:0;color:#334155}
+.resp-chip{background:#dbeafe;color:#1d4ed8;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}
+.resp-chip.legado{background:#e2e8f0;color:#475569}
+.resp-vazio{color:#94a3b8}
+.resp-sel{margin-top:10px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:12px;padding:12px}
+.resp-sel-titulo{font-weight:700;color:#1e293b;font-size:14px;margin-bottom:8px}
+.resp-opcao{display:flex;align-items:center;gap:10px;padding:9px 10px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;margin-top:6px;font-size:14px;color:#1e293b;cursor:pointer}
+.resp-opcao input{appearance:none;-webkit-appearance:none;width:26px;height:26px;flex:0 0 auto;margin:0;border:2px solid #94a3b8;border-radius:7px;background:#fff;cursor:pointer;position:relative;box-sizing:border-box}
+.resp-opcao input:checked{background:#2563EB;border-color:#2563EB}
+.resp-opcao input:checked::after{content:'\2713';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;font-weight:800;line-height:1}
+.resp-opcao:has(input:checked){border-color:#2563EB;background:#eff6ff}
+.resp-sel-nota{font-size:12px;color:#64748b;margin-top:8px;line-height:1.45}
+.sio-ico{flex:0 0 auto;vertical-align:-4px}
+.patio-item.retrabalho{border:1px solid #f0c4c4;background:#fdf6f6}
+.patio-retrabalho-selo{display:inline-block;background:#f6e3e3;color:#a63d3d;font-size:12px;font-weight:800;letter-spacing:.06em;border-radius:999px;padding:4px 11px;margin-top:8px}
+.patio-resp-btn.travado{cursor:default;background:#f8fafc;border-style:dashed}
+.resp-travado-nota{font-size:12px;color:#a63d3d;font-weight:700;margin-top:5px}
+.retrab-custo{margin-top:10px;border:1px solid #fecaca;background:#fff;border-radius:12px;padding:12px}
+.retrab-custo-titulo{font-weight:700;color:#a63d3d;font-size:14px;margin-bottom:4px}
+.retrab-custo-ajuda{font-size:12px;color:#8a6d6d;margin-bottom:8px;line-height:1.45}
+.retrab-custo input{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;font-family:inherit;box-sizing:border-box;background:#fff;margin-top:6px}
+#modalRetornoPatio{display:none;position:fixed;inset:0;z-index:2147482200;background:rgba(15,23,42,.55);overflow:auto;padding:18px 12px}
+.retorno-opcao{display:block;width:100%;text-align:left;border:1px solid #e2e8f0;background:#fff;border-radius:14px;padding:14px;margin-top:10px;cursor:pointer;font-family:inherit;box-sizing:border-box}
+.retorno-opcao b{display:block;font-size:16px;color:#1e293b}
+.retorno-opcao span{display:block;font-size:13px;color:#64748b;margin-top:3px;line-height:1.45}
+.retorno-opcao.retrab{border-color:#fecaca;background:#fef2f2}
+.retorno-opcao.retrab b{color:#b91c1c}
+#retornoMotivo{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;font-family:inherit;box-sizing:border-box;background:#fff;margin-top:10px}
+</style>
+<div id="modalPatio" role="dialog" aria-modal="true" aria-label="Pátio da oficina">
+ <div class="patio-card">
+  <div class="patio-topo"><div><h2>Pátio da oficina</h2><p>Carros das Ordens de Serviço. Um toque avança: aguardando → em serviço → pronto → entregue.</p></div><button type="button" class="patio-fechar" onclick="fecharPatio()" aria-label="Fechar">&times;</button></div>
+  <div id="patioContadores"></div>
+  <div id="listaPatio"></div>
+ </div>
+</div>
+<div id="modalRecebimento" role="dialog" aria-modal="true" aria-label="Recebimento">
+ <div class="patio-card">
+  <div class="patio-topo"><div><h2>Recebimento</h2><p>Ordens de Serviço prontas ou entregues aguardando pagamento. Ao receber, o recibo em PDF fica disponível nos recebidos.</p></div><button type="button" class="patio-fechar" onclick="fecharRecebimento()" aria-label="Fechar">&times;</button></div>
+  <div id="listaRecebimento"></div>
+ </div>
+</div>
+<div id="modalRetornoPatio" role="dialog" aria-modal="true" aria-label="Voltar para o pátio">
+ <div class="patio-card">
+  <div class="patio-topo"><div><h2>Voltar para o pátio</h2><p>Este veículo já foi entregue. O retorno é normal ou é retrabalho por reclamação/garantia?</p></div><button type="button" class="patio-fechar" onclick="fecharRetornoPatio()" aria-label="Fechar">&times;</button></div>
+  <button type="button" class="retorno-opcao" onclick="confirmarRetornoPatio(false)"><b>Retorno normal</b><span>O carro volta ao pátio como antes, sem marca de retrabalho.</span></button>
+  <button type="button" class="retorno-opcao retrab" onclick="confirmarRetornoPatio(true)"><b>Retrabalho (reclamação/garantia)</b><span>O carro volta como Aguardando com selo de RETRABALHO e campo para lançar o custo, que entra como prejuízo no Faturamento.</span></button>
+  <input type="text" id="retornoMotivo" placeholder="Motivo da reclamação (opcional, só para retrabalho)">
+ </div>
+</div>
+<script>
+(function(){
+ var ORDEM=['aguardando','em_servico','pronto','entregue'];
+ var ROTULO={aguardando:'Aguardando',em_servico:'Em serviço',pronto:'Pronto',entregue:'Entregue'};
+ var ICO_CHAVE='<svg class="sio-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8 20 3"/><path d="M16.5 6.5 19.5 9.5"/><path d="M13.8 9.2 16.3 11.7"/></svg>';
+ var ICO_CEDULA='<svg class="sio-ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="1.8" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2.5"/><circle cx="12" cy="12" r="3"/></svg>';
+ var ICO_DOC='<svg class="sio-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5h8L19 7.5v14H6z"/><path d="M13.5 2.5v5.5H19"/><path d="M9 12h6M9 15.5h6"/></svg>';
+ var AVANCAR={aguardando:'▶ Iniciar serviço',em_servico:'✔ Marcar pronto',pronto:ICO_CHAVE+' Marcar entregue'};
+ function registros(){
+  if(typeof lerHistorico!=='function')return [];
+  var peso={pronto:0,em_servico:1,aguardando:2};
+  return lerHistorico().filter(function(o){return o&&o.tipoDocumento==='ORDEM DE SERVIÇO'&&o.patioStatus&&o.patioStatus!=='entregue';})
+   .sort(function(a,b){return (peso[a.patioStatus]-peso[b.patioStatus])||((a.patioAtualizadoEm||0)-(b.patioAtualizadoEm||0));});
+ }
+ function respListaDe(lista){
+  if(!Array.isArray(lista))return [];
+  return lista.filter(function(r){return r&&typeof r==='object'&&String(r.nome||'').trim();})
+   .map(function(r){return {nome:String(r.nome).trim(),funcao:String(r.funcao||'').trim()};});
+ }
+ function retrabalhosDe(o){
+  if(!o||!Array.isArray(o.retrabalhos))return [];
+  return o.retrabalhos.filter(function(r){return r&&typeof r==='object';})
+   .map(function(r){return {id:String(r.id||('ret'+(r.dataRetorno||''))),dataRetorno:r.dataRetorno||null,motivo:String(r.motivo||''),custo:arred2(r.custo),custoDescricao:String(r.custoDescricao||''),encerradoEm:r.encerradoEm||null,responsaveis:respListaDe(r.responsaveis)};});
+ }
+ function retrabalhoAtivo(o){
+  var lista=retrabalhosDe(o);
+  for(var i=lista.length-1;i>=0;i--){if(!lista[i].encerradoEm)return lista[i];}
+  return null;
+ }
+ function salvar(orc){
+  orc.retrabalhos=retrabalhosDe(orc);
+  orc.patioResponsaveis=responsaveisDe(orc);
+  if(typeof orc.patioResponsavel!=='string')orc.patioResponsavel=orc.patioResponsaveis.map(function(r){return r.nome;}).join(', ');
+  orc.atualizadoEm=Date.now();
+  var historico=lerHistorico();
+  var i=historico.findIndex(function(o){return o&&o.id==orc.id;});
+  if(i>=0)historico[i]=orc;else historico.push(orc);
+  salvarHistorico(historico);
+  if(window.usuarioFirebaseId&&window.firebaseDb&&typeof agendarEnvioOrcamentoNuvem==='function')agendarEnvioOrcamentoNuvem(orc,false);
+  if(typeof atualizarStatusTela==='function')atualizarStatusTela();
+ }
+ function fmtValor(v){return (Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
+ function responsaveisDe(o){
+  if(!o||!Array.isArray(o.patioResponsaveis))return [];
+  return o.patioResponsaveis.filter(function(r){return r&&typeof r==='object'&&String(r.nome||'').trim();})
+   .map(function(r){return {nome:String(r.nome).trim(),funcao:String(r.funcao||'').trim()};});
+ }
+ function colaboradoresCadastrados(){
+  return (typeof obterColaboradores==='function')?obterColaboradores():[];
+ }
+ function htmlResponsaveis(o,idx){
+  var lista=responsaveisDe(o);
+  var travado=retrabalhosDe(o).length>0;
+  var conteudo;
+  if(lista.length){
+   conteudo=lista.map(function(r){return '<span class="resp-chip">'+escapeHtml(r.nome+(r.funcao?' — '+r.funcao:''))+'</span>';}).join('');
+  }else if(o.patioResponsavel){
+   conteudo='<span class="resp-chip legado">'+escapeHtml(o.patioResponsavel)+'</span>';
+  }else{
+   conteudo='<span class="resp-vazio">'+(travado?'Nenhum responsável registrado':'Nenhum selecionado — tocar para escolher')+'</span>';
+  }
+  if(travado){
+   return '<div class="patio-resp"><span>Responsáveis originais:</span><div class="patio-resp-btn travado">'+conteudo+'</div></div>'
+    +'<div class="resp-travado-nota">Responsáveis originais travados pelo retrabalho — não podem ser alterados.</div>';
+  }
+  var html='<div class="patio-resp"><span>Responsáveis:</span><button type="button" class="patio-resp-btn" onclick="patioAbrirResponsaveis('+idx+')">'+conteudo+'</button></div>';
+  if(window._patioRespAberto===idx){
+   var colabs=window._patioColaboradores||[];
+   html+='<div class="resp-sel"><div class="resp-sel-titulo">Quem trabalhou neste veículo?</div>'
+    +colabs.map(function(c,ci){
+      var marcado=lista.some(function(r){return r.nome.toLowerCase()===c.nome.toLowerCase()&&r.funcao.toLowerCase()===c.funcao.toLowerCase();});
+      return '<label class="resp-opcao"><input type="checkbox" class="resp-check-'+idx+'" value="'+ci+'"'+(marcado?' checked':'')+'><span><b>'+escapeHtml(c.nome)+'</b>'+(c.funcao?' — '+escapeHtml(c.funcao):'')+'</span></label>';
+     }).join('')
+    +(!lista.length&&o.patioResponsavel?'<div class="resp-sel-nota">Nome antigo salvo: '+escapeHtml(o.patioResponsavel)+'. Ele continua registrado se você fechar sem confirmar uma nova seleção.</div>':'')
+    +'<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-primary" onclick="patioConfirmarResponsaveis('+idx+')">Confirmar responsáveis</button>'
+    +'<button type="button" class="sio-btn sio-btn-soft" onclick="patioFecharResponsaveis()">Cancelar</button></div></div>';
+  }
+  return html;
+ }
+ window.patioAbrirResponsaveis=function(idx){
+  var oAtual=pegar(idx);
+  if(oAtual&&retrabalhosDe(oAtual).length){
+   alert('Os responsáveis originais estão travados porque esta OS já teve retrabalho. Para marcar quem fará o retrabalho, use o bloco "Responsáveis pelo retrabalho".');
+   return;
+  }
+  var colabs=colaboradoresCadastrados();
+  if(!colabs.length){
+   alert('Nenhum colaborador cadastrado ainda. Cadastre em Configurações da oficina, na seção Colaboradores, e depois volte aqui para marcar quem trabalhou no veículo.');
+   return;
+  }
+  window._patioColaboradores=colabs;
+  window._patioRespRetAberto=null;
+  window._patioRespAberto=(window._patioRespAberto===idx)?null:idx;
+  abrirPatio();
+ };
+ window.patioFecharResponsaveis=function(){window._patioRespAberto=null;abrirPatio();};
+ window.patioConfirmarResponsaveis=function(idx){
+  var o=pegar(idx);if(!o)return;
+  if(retrabalhosDe(o).length){window._patioRespAberto=null;abrirPatio();return;}
+  var colabs=window._patioColaboradores||colaboradoresCadastrados();
+  var marcados=Array.from(document.querySelectorAll('.resp-check-'+idx+':checked')).map(function(el){return colabs[Number(el.value)];}).filter(Boolean);
+  if(!marcados.length&&!responsaveisDe(o).length&&o.patioResponsavel){
+   if(!confirm('Nenhum colaborador marcado. O nome antigo salvo ("'+o.patioResponsavel+'") será apagado desta OS. Continuar?'))return;
+  }
+  o.patioResponsaveis=marcados.map(function(c){return {nome:c.nome,funcao:c.funcao};});
+  o.patioResponsavel=o.patioResponsaveis.map(function(r){return r.nome;}).join(', ');
+  window._patioRespAberto=null;
+  salvar(o);abrirPatio();
+ };
+ function htmlResponsaveisRetrabalho(ret,idx){
+  var lista=respListaDe(ret.responsaveis);
+  var conteudo=lista.length
+   ? lista.map(function(r){return '<span class="resp-chip">'+escapeHtml(r.nome+(r.funcao?' — '+r.funcao:''))+'</span>';}).join('')
+   : '<span class="resp-vazio">Nenhum selecionado — tocar para escolher quem fará o retrabalho</span>';
+  var html='<div class="patio-resp"><span>Responsáveis pelo retrabalho:</span><button type="button" class="patio-resp-btn" onclick="patioAbrirResponsaveisRetrabalho('+idx+')">'+conteudo+'</button></div>';
+  if(window._patioRespRetAberto===idx){
+   var colabs=window._patioColaboradores||[];
+   html+='<div class="resp-sel"><div class="resp-sel-titulo">Quem fará o retrabalho?</div>'
+    +colabs.map(function(c,ci){
+      var marcado=lista.some(function(r){return r.nome.toLowerCase()===c.nome.toLowerCase()&&r.funcao.toLowerCase()===c.funcao.toLowerCase();});
+      return '<label class="resp-opcao"><input type="checkbox" class="resp-ret-check-'+idx+'" value="'+ci+'"'+(marcado?' checked':'')+'><span><b>'+escapeHtml(c.nome)+'</b>'+(c.funcao?' — '+escapeHtml(c.funcao):'')+'</span></label>';
+     }).join('')
+    +'<div class="resp-sel-nota">Os responsáveis originais continuam registrados acima, sem alteração.</div>'
+    +'<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-primary" onclick="patioConfirmarResponsaveisRetrabalho('+idx+')">Confirmar responsáveis do retrabalho</button>'
+    +'<button type="button" class="sio-btn sio-btn-soft" onclick="patioFecharResponsaveisRetrabalho()">Cancelar</button></div></div>';
+  }
+  return html;
+ }
+ window.patioAbrirResponsaveisRetrabalho=function(idx){
+  var colabs=colaboradoresCadastrados();
+  if(!colabs.length){
+   alert('Nenhum colaborador cadastrado ainda. Cadastre em Configurações da oficina, na seção Colaboradores, e depois volte aqui para marcar quem fará o retrabalho.');
+   return;
+  }
+  window._patioColaboradores=colabs;
+  window._patioRespAberto=null;
+  window._patioRespRetAberto=(window._patioRespRetAberto===idx)?null:idx;
+  abrirPatio();
+ };
+ window.patioFecharResponsaveisRetrabalho=function(){window._patioRespRetAberto=null;abrirPatio();};
+ window.patioConfirmarResponsaveisRetrabalho=function(idx){
+  var o=pegar(idx);if(!o)return;
+  var colabs=window._patioColaboradores||colaboradoresCadastrados();
+  var marcados=Array.from(document.querySelectorAll('.resp-ret-check-'+idx+':checked')).map(function(el){return colabs[Number(el.value)];}).filter(Boolean);
+  var lista=retrabalhosDe(o);
+  var ativo=null;
+  for(var i=lista.length-1;i>=0;i--){if(!lista[i].encerradoEm){ativo=lista[i];break;}}
+  if(!ativo)return;
+  ativo.responsaveis=marcados.map(function(c){return {nome:c.nome,funcao:c.funcao};});
+  o.retrabalhos=lista;
+  window._patioRespRetAberto=null;
+  salvar(o);abrirPatio();
+ };
+ function htmlCustoRetrabalho(ret,idx){
+  return '<div class="retrab-custo"><div class="retrab-custo-titulo">Custo do que foi refeito (prejuízo)</div><div class="retrab-custo-ajuda">Só o custo da parte refeita — não é o valor do orçamento inteiro.</div>'
+   +'<input type="number" step="0.01" min="0" inputmode="decimal" id="retrabCusto-'+idx+'" value="'+(arred2(ret.custo)>0?arred2(ret.custo).toFixed(2):'')+'" placeholder="Valor do custo (R$)" onfocus="var c=this;c.select();setTimeout(function(){c.select();},0);" onmouseup="event.preventDefault();">'
+   +'<input type="text" id="retrabCustoDesc-'+idx+'" value="'+escapeHtml(ret.custoDescricao||'')+'" placeholder="O que foi refeito (opcional): repolimento da porta, peça trocada...">'
+   +'<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-primary" onclick="patioSalvarCustoRetrabalho('+idx+')">Salvar custo</button></div></div>';
+ }
+ window.patioSalvarCustoRetrabalho=function(idx){
+  var o=pegar(idx);if(!o)return;
+  var lista=retrabalhosDe(o);
+  var ativo=null;
+  for(var i=lista.length-1;i>=0;i--){if(!lista[i].encerradoEm){ativo=lista[i];break;}}
+  if(!ativo)return;
+  var campoValor=document.getElementById('retrabCusto-'+idx);
+  var campoDesc=document.getElementById('retrabCustoDesc-'+idx);
+  var valor=parseFloat(campoValor?String(campoValor.value||'').replace(',','.'):'' );
+  if(isNaN(valor)||valor<0){alert('Informe o custo do retrabalho (valor igual ou maior que zero).');return;}
+  ativo.custo=arred2(valor);
+  ativo.custoDescricao=campoDesc?String(campoDesc.value||'').trim():'';
+  o.retrabalhos=lista;
+  salvar(o);abrirPatio();
+  alert('Custo do retrabalho salvo: '+fmtValor(ativo.custo)+' de prejuízo.');
+ };
+ window.patioFiltrar=function(filtro){window._patioFiltro=filtro;window._patioRespAberto=null;window._patioRespRetAberto=null;abrirPatio();};
+ window.abrirPatio=function(){
+  var lista=registros();
+  var cont={aguardando:0,em_servico:0,pronto:0};
+  lista.forEach(function(o){if(cont[o.patioStatus]!==undefined)cont[o.patioStatus]++;});
+  var filtro=window._patioFiltro||'todos';
+  if(filtro!=='todos'&&cont[filtro]===undefined)filtro='todos';
+  function contBtn(chave,rotulo,valor){
+   return '<button type="button" class="patio-cont '+chave+(filtro===chave?' ativo':'')+'" onclick="patioFiltrar(\''+chave+'\')" aria-pressed="'+(filtro===chave)+'"><b>'+valor+'</b><span>'+rotulo+'</span></button>';
+  }
+  document.getElementById('patioContadores').innerHTML='<div class="patio-contadores">'
+   +contBtn('todos','Todos',lista.length)
+   +contBtn('aguardando','Aguardando',cont.aguardando)
+   +contBtn('em_servico','Em serviço',cont.em_servico)
+   +contBtn('pronto','Pronto',cont.pronto)+'</div>';
+  var exibidos=(filtro==='todos')?lista:lista.filter(function(o){return o.patioStatus===filtro;});
+  var el=document.getElementById('listaPatio');
+  if(!lista.length){
+   el.innerHTML='<div class="patio-vazio">Nenhum carro no pátio.<br>Quando um orçamento virar Ordem de Serviço, o carro entra aqui como “Aguardando”.</div>';
+  }else if(!exibidos.length){
+   el.innerHTML='<div class="patio-vazio">Nenhum carro em “'+ROTULO[filtro]+'” agora.<br>Toque em Todos para ver todos os carros do pátio.</div>';
+  }else{
+   el.innerHTML=exibidos.map(function(o,idx){
+    var st=o.patioStatus;
+    var retAtivo=retrabalhoAtivo(o);
+    var html='<div class="patio-item '+st+(retAtivo?' retrabalho':'')+'">'
+     +'<div class="patio-linha"><span class="patio-veiculo">'+escapeHtml((o.veiculo||'Veículo')+(o.placa?' · '+o.placa:''))+'</span><span class="patio-status '+st+'">'+ROTULO[st]+'</span></div>'
+     +(retAtivo?'<span class="patio-retrabalho-selo">RETRABALHO</span>':'')
+     +'<div class="patio-dados">'+escapeHtml(o.cliente||'Cliente')+(o.numOrcamento?' · OS nº '+escapeHtml(o.numOrcamento):'')+(o.total?' · '+escapeHtml(o.total):'')+'</div>'
+     +(retAtivo&&retAtivo.motivo?'<div class="patio-dados">Motivo: '+escapeHtml(retAtivo.motivo)+'</div>':'')
+     +htmlResponsaveis(o,idx)
+     +(retAtivo?htmlResponsaveisRetrabalho(retAtivo,idx):'')
+     +(retAtivo?htmlCustoRetrabalho(retAtivo,idx):'')
+     +'<div class="patio-acoes">';
+    if(st!=='aguardando')html+='<button type="button" class="sio-btn sio-btn-soft" onclick="patioVoltar('+idx+')">↩ Voltar</button>';
+    html+='<button type="button" class="sio-btn sio-btn-primary" onclick="patioAvancar('+idx+')">'+AVANCAR[st]+'</button></div>';
+    if(st==='pronto')html+='<div class="patio-acoes"><button type="button" class="sio-btn" style="background:#22C55E;border-color:#22C55E;color:#fff" onclick="patioAvisarWhatsApp('+idx+')">Avisar no WhatsApp</button></div>';
+    html+='<button type="button" class="patio-tirar" onclick="patioTirarDoPatio('+idx+')">Excluir do pátio</button>';
+    return html+'</div>';
+   }).join('');
+  }
+  window._patioLista=exibidos;
+  document.getElementById('modalPatio').style.display='block';
+ };
+ window.fecharPatio=function(){window._patioRespAberto=null;window._patioRespRetAberto=null;document.getElementById('modalPatio').style.display='none';};
+ function pegar(idx){return (window._patioLista||[])[idx]||null;}
+ window.patioTirarDoPatio=function(idx){
+  var o=pegar(idx);if(!o)return;
+  var retAtivo=retrabalhoAtivo(o);
+  var aviso='Tirar o '+(o.veiculo||'veículo')+(o.placa?' ('+o.placa+')':'')+' do pátio?\n\nA Ordem de Serviço continua no histórico, com responsáveis e retrabalhos preservados. Na página principal ela volta a mostrar o botão para voltar ao pátio.';
+  if(retAtivo)aviso+='\n\nEste carro está em RETRABALHO: o retrabalho continua aberto, com custo e responsáveis guardados, e retoma quando o carro voltar ao pátio.';
+  if(!confirm(aviso))return;
+  o.patioStatus=null;
+  o.patioAtualizadoEm=Date.now();
+  window._patioRespAberto=null;window._patioRespRetAberto=null;
+  salvar(o);abrirPatio();
+ };
+ window.patioAvancar=function(idx){
+  var o=pegar(idx);if(!o)return;
+  var i=ORDEM.indexOf(o.patioStatus);if(i<0||i>=ORDEM.length-1)return;
+  var novo=ORDEM[i+1];
+  if(novo==='entregue'&&!confirm('Marcar o '+(o.veiculo||'veículo')+' como entregue? Ele sai do pátio.'))return;
+  o.patioStatus=novo;o.patioAtualizadoEm=Date.now();
+  if(novo==='entregue'){
+   var listaRet=retrabalhosDe(o);
+   listaRet.forEach(function(r){if(!r.encerradoEm)r.encerradoEm=Date.now();});
+   o.retrabalhos=listaRet;
+  }
+  salvar(o);abrirPatio();
+ };
+ window.patioVoltar=function(idx){
+  var o=pegar(idx);if(!o)return;
+  var i=ORDEM.indexOf(o.patioStatus);if(i<=0)return;
+  o.patioStatus=ORDEM[i-1];o.patioAtualizadoEm=Date.now();
+  salvar(o);abrirPatio();
+ };
+ window.patioAvisarWhatsApp=function(idx){
+  var o=pegar(idx);if(!o)return;
+  var tel=String(o.telefone||'').replace(/\D/g,'');
+  if(tel.length!==11){alert('Telefone do cliente em branco ou incompleto. Complete o telefone na OS (DDD + número) para avisar no WhatsApp.');return;}
+  var cfg=(typeof obterConfig==='function')?obterConfig():{};
+  var nome=String(o.cliente||'').trim().split(/\s+/)[0]||'';
+  var msg='Olá'+(nome?', '+nome:'')+'! Aqui é da '+(cfg.nome||'oficina')+'. Seu '+(o.veiculo||'veículo')+(o.placa?' (placa '+o.placa+')':'')+' está pronto para retirada. Pode vir buscar quando quiser. Obrigado pela preferência!';
+  window.open('https://wa.me/55'+tel+'?text='+encodeURIComponent(msg),'_blank');
+ };
+ function registroPorId(id){
+  if(typeof lerHistorico!=='function')return null;
+  return lerHistorico().find(function(o){return o&&String(o.id)===String(id);})||null;
+ }
+ function arred2(v){return Math.round((Number(v)||0)*100)/100;}
+ function lancamentosDe(o){
+  if(!o)return [];
+  if(Array.isArray(o.pagamentos)){
+   var lista=o.pagamentos.filter(function(l){return l&&typeof l==='object'&&(Number(l.valor)||0)>0;})
+    .map(function(l){return {id:String(l.id||('pg'+(l.data||''))),forma:String(l.forma||''),valor:Number(l.valor)||0,data:l.data||null};});
+   if(lista.length)return lista;
+  }
+  if(o.pagamento&&typeof o.pagamento==='object'&&(Number(o.pagamento.valor)||0)>0){
+   return [{id:'legado-'+(o.pagamento.data||o.id),forma:String(o.pagamento.forma||''),valor:Number(o.pagamento.valor)||0,data:o.pagamento.data||null}];
+  }
+  return [];
+ }
+ function recebidoDe(o){return arred2(lancamentosDe(o).reduce(function(s,l){return s+l.valor;},0));}
+ function totalDe(o){return arred2(o&&o.totalNum);}
+ function saldoDe(o){return arred2(totalDe(o)-recebidoDe(o));}
+ function sincronizarPagamentos(o,lista){
+  o.pagamentos=(lista||[]).map(function(l){return {id:String(l.id),forma:String(l.forma||''),valor:arred2(l.valor),data:l.data||null};});
+  o.pagamento=o.pagamentos.length
+   ? {forma:o.pagamentos[o.pagamentos.length-1].forma,valor:recebidoDe(o),data:o.pagamentos[o.pagamentos.length-1].data}
+   : null;
+ }
+ function osAReceber(){
+  if(typeof lerHistorico!=='function')return [];
+  return lerHistorico().filter(function(o){return o&&o.tipoDocumento==='ORDEM DE SERVIÇO'&&(o.patioStatus==='pronto'||o.patioStatus==='entregue')&&saldoDe(o)>0.005;})
+   .sort(function(a,b){return (a.patioAtualizadoEm||0)-(b.patioAtualizadoEm||0);});
+ }
+ function osRecebidas(){
+  if(typeof lerHistorico!=='function')return [];
+  return lerHistorico().filter(function(o){return o&&o.tipoDocumento==='ORDEM DE SERVIÇO'&&lancamentosDe(o).length>0&&saldoDe(o)<=0.005;})
+   .sort(function(a,b){var la=lancamentosDe(a),lb=lancamentosDe(b);return ((lb[lb.length-1]&&lb[lb.length-1].data)||0)-((la[la.length-1]&&la[la.length-1].data)||0);})
+   .slice(0,20);
+ }
+ // Resumo para o Relatório de Faturamento: recebido (lançamentos cuja data cai no período)
+ // e saldo em aberto hoje das OS prontas/entregues (mesma regra da lista "A receber").
+ window.sioResumoRecebimento=function(ini,fim){
+  var iniMs=ini?new Date(ini+'T00:00:00').getTime():-Infinity;
+  var fimMs=fim?new Date(fim+'T23:59:59.999').getTime():Infinity;
+  var recebido=0;
+  if(typeof lerHistorico==='function'){
+   lerHistorico().forEach(function(o){
+    if(!o||o.tipoDocumento!=='ORDEM DE SERVIÇO')return;
+    lancamentosDe(o).forEach(function(l){
+     var t=(l.data===null||l.data===undefined||l.data==='')?NaN:new Date(l.data).getTime();
+     if(!isNaN(t)&&t>=iniMs&&t<=fimMs)recebido+=Number(l.valor)||0;
+    });
+   });
+  }
+  var aReceber=osAReceber().reduce(function(s,o){return s+Math.max(saldoDe(o),0);},0);
+  var prejuizo=0;
+  if(typeof lerHistorico==='function'){
+   lerHistorico().forEach(function(o){
+    if(!o||o.tipoDocumento!=='ORDEM DE SERVIÇO')return;
+    retrabalhosDe(o).forEach(function(r){
+     var t=(r.dataRetorno===null||r.dataRetorno===undefined||r.dataRetorno==='')?NaN:new Date(r.dataRetorno).getTime();
+     if(!isNaN(t)&&t>=iniMs&&t<=fimMs)prejuizo+=Number(r.custo)||0;
+    });
+   });
+  }
+  return {recebidoPeriodo:arred2(recebido),aReceberHoje:arred2(aReceber),prejuizoRetrabalhoPeriodo:arred2(prejuizo)};
+ };
+ function idJs(id){return "'"+String(id).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;')+"'";}
+ function sufixoId(id){return encodeURIComponent(String(id));}
+ function htmlValores(o){
+  return '<div class="receb-valores">'
+   +'<div class="receb-valor"><span>Total da OS</span><b>'+fmtValor(totalDe(o))+'</b></div>'
+   +'<div class="receb-valor"><span>Já recebido</span><b class="verde">'+fmtValor(recebidoDe(o))+'</b></div>'
+   +'<div class="receb-valor"><span>Falta receber</span><b class="laranja">'+fmtValor(Math.max(saldoDe(o),0))+'</b></div>'
+   +'</div>';
+ }
+ function htmlHistorico(o,comRecibo){
+  var lista=lancamentosDe(o);
+  if(!lista.length)return '';
+  var suf=sufixoId(o.id);
+  var html='<div class="receb-hist"><div class="receb-hist-titulo">Histórico de recebimentos</div>';
+  lista.forEach(function(l){
+   var lsuf=sufixoId(l.id);
+   var dataL=l.data?new Date(l.data).toLocaleDateString('pt-BR'):'';
+   html+='<div class="receb-lanc"><span>'+escapeHtml(l.forma||'Pagamento')+' de <b>'+fmtValor(l.valor)+'</b>'+(dataL?' · '+dataL:'')+'</span>'
+    +'<span class="receb-lanc-acoes">'
+    +(comRecibo?'<button type="button" onclick="recebimentoReciboPDF('+idJs(o.id)+','+idJs(l.id)+')">'+ICO_DOC+' Recibo</button>':'')
+    +'<button type="button" onclick="recebimentoCorrigirMostrar('+idJs(o.id)+','+idJs(l.id)+')">Corrigir</button>'
+    +'</span></div>'
+    +'<div class="patio-pag receb-corr" id="recebCorr-'+suf+'-'+lsuf+'" style="display:none"><div class="patio-pag-linha">'
+    +'<select id="recebCorrForma-'+suf+'-'+lsuf+'">'
+    +['Pix','Cartão','Dinheiro'].map(function(f){return '<option'+(f===l.forma?' selected':'')+'>'+f+'</option>';}).join('')
+    +'</select>'
+    +'<input type="number" step="0.01" min="0" id="recebCorrValor-'+suf+'-'+lsuf+'" value="'+arred2(l.valor).toFixed(2)+'"></div>'
+    +'<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-primary" onclick="recebimentoSalvarCorrecao('+idJs(o.id)+','+idJs(l.id)+')">Salvar correção</button>'
+    +'<button type="button" class="sio-btn sio-btn-soft" onclick="recebimentoExcluirLancamento('+idJs(o.id)+','+idJs(l.id)+')">Excluir lançamento</button></div></div>';
+  });
+  return html+'</div>';
+ }
+ window.abrirRecebimento=function(){
+  var pendentes=osAReceber(), recebidas=osRecebidas();
+  var html='<div class="receb-titulo">A receber</div>';
+  if(!pendentes.length){
+   html+='<div class="patio-vazio">Nada a receber por aqui. 🎉<br>Quando uma Ordem de Serviço ficar pronta no Pátio, ela aparece nesta lista para receber o pagamento.</div>';
+  }else{
+   html+=pendentes.map(function(o){
+    var suf=sufixoId(o.id);
+    var parcial=recebidoDe(o)>0;
+    return '<div class="patio-item">'
+     +'<div class="patio-linha"><span class="patio-veiculo">'+escapeHtml((o.veiculo||'Veículo')+(o.placa?' · '+o.placa:''))+'</span><span class="patio-status '+o.patioStatus+'">'+ROTULO[o.patioStatus]+'</span></div>'
+     +'<div class="patio-dados">'+escapeHtml(o.cliente||'Cliente')+(o.numOrcamento?' · OS nº '+escapeHtml(o.numOrcamento):'')+'</div>'
+     +htmlValores(o)
+     +htmlHistorico(o,false)
+     +'<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-soft" onclick="recebimentoMostrarPagamento('+idJs(o.id)+')">'+ICO_CEDULA+' '+(parcial?'Receber restante':'Receber pagamento')+'</button></div>'
+     +'<div class="patio-pag" id="recebPag-'+suf+'" style="display:none"><div class="patio-pag-linha">'
+     +'<select id="recebForma-'+suf+'"><option>Pix</option><option>Cartão</option><option>Dinheiro</option></select>'
+     +'<input type="number" step="0.01" min="0" id="recebValor-'+suf+'" value="'+saldoDe(o).toFixed(2)+'"></div>'
+     +'<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-primary" onclick="recebimentoConfirmarPagamento('+idJs(o.id)+')">Confirmar pagamento</button></div></div>'
+     +'</div>';
+   }).join('');
+  }
+  html+='<div class="receb-titulo">Recebidos recentes</div>';
+  if(!recebidas.length){
+   html+='<div class="patio-vazio">Nenhum pagamento recebido ainda.</div>';
+  }else{
+   html+=recebidas.map(function(o){
+    return '<div class="patio-item">'
+     +'<div class="patio-linha"><span class="patio-veiculo">'+escapeHtml((o.veiculo||'Veículo')+(o.placa?' · '+o.placa:''))+'</span><span class="patio-status pronto">✔ Pago</span></div>'
+     +'<div class="patio-dados">'+escapeHtml(o.cliente||'Cliente')+(o.numOrcamento?' · OS nº '+escapeHtml(o.numOrcamento):'')+'</div>'
+     +htmlValores(o)
+     +htmlHistorico(o,true)
+     +'</div>';
+   }).join('');
+  }
+  document.getElementById('listaRecebimento').innerHTML=html;
+  document.getElementById('modalRecebimento').style.display='block';
+ };
+ window.fecharRecebimento=function(){document.getElementById('modalRecebimento').style.display='none';};
+ window.recebimentoMostrarPagamento=function(id){
+  var el=document.getElementById('recebPag-'+sufixoId(id));
+  if(el)el.style.display=el.style.display==='none'?'block':'none';
+ };
+ window.recebimentoConfirmarPagamento=function(id){
+  var o=registroPorId(id);if(!o)return;
+  var suf=sufixoId(id);
+  var forma=document.getElementById('recebForma-'+suf).value;
+  var valor=arred2(parseFloat(document.getElementById('recebValor-'+suf).value)||0);
+  var saldo=saldoDe(o);
+  if(valor<=0){alert('Informe o valor recebido.');return;}
+  if(valor>saldo+0.005){alert('O valor é maior que o saldo que falta receber ('+fmtValor(saldo)+'). Confira o valor e tente de novo.');return;}
+  var lista=lancamentosDe(o);
+  lista.push({id:'pg'+Date.now()+Math.floor(Math.random()*1000),forma:forma,valor:valor,data:Date.now()});
+  sincronizarPagamentos(o,lista);
+  salvar(o);abrirRecebimento();
+ };
+ window.recebimentoCorrigirMostrar=function(id,lancId){
+  var el=document.getElementById('recebCorr-'+sufixoId(id)+'-'+sufixoId(lancId));
+  if(el)el.style.display=el.style.display==='none'?'block':'none';
+ };
+ window.recebimentoSalvarCorrecao=function(id,lancId){
+  var o=registroPorId(id);if(!o)return;
+  var suf=sufixoId(id)+'-'+sufixoId(lancId);
+  var forma=document.getElementById('recebCorrForma-'+suf).value;
+  var valor=arred2(parseFloat(document.getElementById('recebCorrValor-'+suf).value)||0);
+  if(valor<=0){alert('Informe o valor do lançamento. Para apagar, use "Excluir lançamento".');return;}
+  var lista=lancamentosDe(o);
+  var i=lista.findIndex(function(l){return String(l.id)===String(lancId);});
+  if(i<0)return;
+  var novaSoma=arred2(recebidoDe(o)-lista[i].valor+valor);
+  if(novaSoma>totalDe(o)+0.005){alert('Com essa correção o recebido passaria do total da OS ('+fmtValor(totalDe(o))+'). Confira o valor e tente de novo.');return;}
+  lista[i].forma=forma;lista[i].valor=valor;
+  sincronizarPagamentos(o,lista);
+  salvar(o);abrirRecebimento();
+ };
+ window.recebimentoExcluirLancamento=function(id,lancId){
+  var o=registroPorId(id);if(!o)return;
+  var lista=lancamentosDe(o);
+  var lanc=lista.find(function(l){return String(l.id)===String(lancId);});
+  if(!lanc)return;
+  if(!confirm('Excluir o lançamento de '+fmtValor(lanc.valor)+' ('+(lanc.forma||'pagamento')+')? O saldo da OS volta a ficar em aberto.'))return;
+  sincronizarPagamentos(o,lista.filter(function(l){return String(l.id)!==String(lancId);}));
+  salvar(o);abrirRecebimento();
+ };
+ window.recebimentoReciboPDF=function(id,lancId){
+  var o=registroPorId(id);if(!o)return;
+  var lista=lancamentosDe(o);
+  var lanc=lancId?lista.find(function(l){return String(l.id)===String(lancId);}):lista[lista.length-1];
+  if(!lanc)return;
+  if(!window.jspdf||!window.jspdf.jsPDF){alert('A biblioteca de PDF não está disponível. Verifique a internet e tente de novo.');return;}
+  var cfg=(typeof obterConfig==='function')?obterConfig():{};
+  var doc=new window.jspdf.jsPDF();
+  var y=20;
+  doc.setFontSize(16);doc.setFont(undefined,'bold');doc.text(cfg.nome||'Oficina',105,y,{align:'center'});y+=8;
+  doc.setFontSize(10);doc.setFont(undefined,'normal');
+  if(cfg.endereco){doc.text(String(cfg.endereco),105,y,{align:'center'});y+=6;}
+  if(cfg.cnpj||cfg.telefone){doc.text([cfg.cnpj,cfg.telefone].filter(Boolean).join(' · '),105,y,{align:'center'});y+=6;}
+  y+=4;doc.setFontSize(15);doc.setFont(undefined,'bold');doc.text('RECIBO DE PAGAMENTO',105,y,{align:'center'});y+=12;
+  doc.setFontSize(12);doc.setFont(undefined,'normal');
+  var dataPag=lanc.data?new Date(lanc.data).toLocaleDateString('pt-BR'):new Date().toLocaleDateString('pt-BR');
+  var frase='Recebido o valor de '+fmtValor(lanc.valor)+' referente ao pagamento dos serviços prestados do veículo '+(o.veiculo||'')+(o.placa?', placa '+o.placa:'')+(o.numOrcamento?', ordem de serviço nº '+o.numOrcamento:'')+'.';
+  doc.splitTextToSize(frase,170).forEach(function(l){doc.text(l,20,y);y+=8;});
+  y+=4;
+  var linhas=[
+   o.cliente?'Cliente: '+o.cliente:'',
+   'Forma de pagamento: '+(lanc.forma||''),
+   'Data: '+dataPag
+  ];
+  linhas.filter(function(l){return l!=='';}).forEach(function(l){doc.text(String(l),20,y);y+=8;});
+  y+=10;doc.text('_______________________________',105,y,{align:'center'});y+=7;
+  doc.text(cfg.nome||'Oficina',105,y,{align:'center'});
+  var nomeArquivo='recibo-'+(o.numOrcamento||o.id)+'.pdf';
+  var blob=doc.output('blob');
+  var arquivo=null;
+  try{arquivo=new File([blob],nomeArquivo,{type:'application/pdf'});}catch(e){}
+  if(arquivo&&navigator.canShare&&navigator.canShare({files:[arquivo]})){
+   navigator.share({files:[arquivo],title:'Recibo de pagamento'}).catch(function(err){
+    if(!err||err.name!=='AbortError')doc.save(nomeArquivo);
+   });
+  }else{
+   doc.save(nomeArquivo);
+  }
+ };
+ window.enviarOSAtualParaPatio=function(){
+  var idAtivo=document.getElementById('orcamentoIdAtivo').value;
+  var historico=(typeof lerHistorico==='function')?lerHistorico():[];
+  var orc=idAtivo?historico.find(function(o){return o&&o.id==idAtivo;}):null;
+  if(!orc){alert('Salve a Ordem de Serviço primeiro, depois envie para o pátio.');return;}
+  if(retrabalhoAtivo(orc)&&orc.patioStatus!=='entregue'){
+   // Carro tirado do pátio no meio do retrabalho: retoma o MESMO retrabalho,
+   // sem criar outro registro e sem perder custo/responsáveis já lançados.
+   orc.patioStatus='aguardando';
+   orc.patioAtualizadoEm=Date.now();
+   if(!orc.patioResponsavel)orc.patioResponsavel='';
+   orc.patioResponsaveis=responsaveisDe(orc);
+   sincronizarPagamentos(orc,lancamentosDe(orc));
+   salvar(orc);
+   abrirPatio();
+   return;
+  }
+  if(orc.patioStatus==='entregue'||retrabalhosDe(orc).length){
+   window._retornoPatioId=orc.id;
+   var campoMotivo=document.getElementById('retornoMotivo');
+   if(campoMotivo)campoMotivo.value='';
+   document.getElementById('modalRetornoPatio').style.display='block';
+   return;
+  }
+  orc.patioStatus='aguardando';
+  orc.patioAtualizadoEm=Date.now();
+  if(!orc.patioResponsavel)orc.patioResponsavel='';
+  orc.patioResponsaveis=responsaveisDe(orc);
+  sincronizarPagamentos(orc,lancamentosDe(orc));
+  salvar(orc);
+  abrirPatio();
+ };
+ window.fecharRetornoPatio=function(){
+  window._retornoPatioId=null;
+  document.getElementById('modalRetornoPatio').style.display='none';
+ };
+ window.confirmarRetornoPatio=function(ehRetrabalho){
+  var orc=registroPorId(window._retornoPatioId);
+  var campoMotivo=document.getElementById('retornoMotivo');
+  var motivo=campoMotivo?String(campoMotivo.value||'').trim():'';
+  fecharRetornoPatio();
+  if(!orc)return;
+  if(ehRetrabalho){
+   var lista=retrabalhosDe(orc);
+   lista.push({id:'ret'+Date.now(),dataRetorno:Date.now(),motivo:motivo,custo:0,custoDescricao:'',encerradoEm:null,responsaveis:[]});
+   orc.retrabalhos=lista;
+   orc.patioStatus='aguardando';
+  }else{
+   orc.patioStatus='pronto';
+  }
+  orc.patioAtualizadoEm=Date.now();
+  if(!orc.patioResponsavel)orc.patioResponsavel='';
+  orc.patioResponsaveis=responsaveisDe(orc);
+  sincronizarPagamentos(orc,lancamentosDe(orc));
+  salvar(orc);
+  abrirPatio();
+ };
 })();
 </script>
 </body>
