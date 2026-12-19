@@ -1543,9 +1543,13 @@
             margin-top: 8px;
             font-size: 13px;
             line-height: 1.45;
+        }
+        .aprovacao-selo {
             padding: 7px 10px;
             border-radius: 8px;
+            margin-top: 6px;
         }
+        .aprovacao-selo:first-child { margin-top: 0; }
         .aprovacao-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
         .aprovacao-acoes .sio-btn { flex: 1 1 auto; }
         .aprovacao-marca {
@@ -1554,6 +1558,7 @@
         }
         .aprovacao-marca.ok { background: #dcfce7; color: #15803d; }
         .aprovacao-marca.nao { background: #fee2e2; color: #b91c1c; }
+        .aprovacao-marca.pendente { background: #fef3c7; color: #b45309; }
 
         /* ---- Campos ---- */
         #orcamentoForm label,
@@ -2282,7 +2287,11 @@ body.sio-menu-aberto{overflow:hidden}
                 <button type="button" id="btnCopiarLinkAprovacao" class="sio-btn sio-btn-soft" style="display: none;" onclick="copiarLinkAprovacao()">Copiar link</button>
                 <button type="button" id="btnAtualizarAprovacao" class="sio-btn sio-btn-soft" style="display: none;" onclick="verificarAprovacaoAtual(true)">Verificar resposta</button>
                 <button type="button" id="btnCancelarLinkAprovacao" class="sio-btn sio-btn-soft" style="display: none;" onclick="cancelarLinkAprovacao()">Cancelar link</button>
-                <button type="button" id="btnVirarOSAprovado" class="sio-btn" style="display: none; background: #16a34a;" onclick="virarOSAprovado()">Virar OS e enviar ao Pátio</button>
+                <button type="button" id="btnEnviarComplementoAprovacao" class="sio-btn" style="display: none;" onclick="enviarParaAprovacao(true)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Enviar complemento para aprovação</button>
+                <button type="button" id="btnCopiarLinkComplemento" class="sio-btn sio-btn-soft" style="display: none;" onclick="copiarLinkAprovacao(true)">Copiar link do complemento</button>
+                <button type="button" id="btnAtualizarComplemento" class="sio-btn sio-btn-soft" style="display: none;" onclick="verificarAprovacaoAtual(true, true)">Verificar resposta do complemento</button>
+                <button type="button" id="btnCancelarLinkComplemento" class="sio-btn sio-btn-soft" style="display: none;" onclick="cancelarLinkAprovacao(true)">Cancelar link do complemento</button>
+                <button type="button" id="btnVirarOSAprovado" class="sio-btn sio-btn-soft" style="display: none;" onclick="virarOSAprovado()"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto"><rect x="2" y="2" width="20" height="20" rx="5" fill="#2563EB"/><text x="12" y="17.5" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#fff">P</text></svg> Virar OS e enviar ao Pátio</button>
             </div>
             <button type="button" id="btnEnviarPatio" class="sio-btn sio-btn-soft" style="display: none; margin-top: 10px;" onclick="enviarOSAtualParaPatio()"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto"><rect x="2" y="2" width="20" height="20" rx="5" fill="#2563EB"/><text x="12" y="17.5" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#fff">P</text></svg> Enviar para o pátio</button>
         </fieldset>
@@ -3087,6 +3096,38 @@ body.sio-menu-aberto{overflow:hidden}
         localStorage.setItem(chaveLS('orcamentos_sistema'), JSON.stringify(historico));
     }
 
+    // Orçamento ativo lembrado por usuário: ao recarregar a página (inclusive
+    // arrastar para baixo no celular), o orçamento que estava aberto volta
+    // para a tela depois do login e da sincronização, em vez de voltar em
+    // branco. A chave é separada por conta, então um usuário nunca restaura
+    // o orçamento de outro neste aparelho.
+    function lembrarOrcamentoAtivo(id) {
+        if (!window.usuarioFirebaseId) return;
+        try {
+            if (id) localStorage.setItem(chaveLS('orcamento_ativo'), String(id));
+            else localStorage.removeItem(chaveLS('orcamento_ativo'));
+        } catch (e) {}
+    }
+
+    function esquecerOrcamentoAtivo() {
+        lembrarOrcamentoAtivo(null);
+    }
+
+    function restaurarOrcamentoAtivo() {
+        if (!window.usuarioFirebaseId) return false;
+        let id = null;
+        try { id = Number(localStorage.getItem(chaveLS('orcamento_ativo'))) || null; } catch (e) {}
+        if (!id) return false;
+        const orc = lerHistorico().find(o => o.id === id && !o.excluido);
+        if (!orc) {
+            // Excluído (neste ou em outro aparelho): não restaura e limpa a memória
+            esquecerOrcamentoAtivo();
+            return false;
+        }
+        carregarOrcamento(id);
+        return true;
+    }
+
     // Chamado sempre que o usuário entra ou sai: limpa a tela e carrega os dados da conta atual
     function aoMudarUsuario() {
         ['modalChecklist', 'modalFaturamento', 'modalSenhaFat', 'modalConfigOficina', 'modalHistorico', 'modalClientes', 'modalNotificacoesSio', 'modalAutopecas', 'modalCotacaoWhatsApp', 'modalMaoDeObra', 'modalAgendaVeiculos', 'modalAgendar', 'modalChatSio'].forEach(id => {
@@ -3100,9 +3141,13 @@ body.sio-menu-aberto{overflow:hidden}
         });
 
         limparFotosVeiculoChecklist();
-        reiniciarFormulario(false);
+        if (typeof pararEscutaAprovacao === 'function') pararEscutaAprovacao();
+        // Mantém a memória do orçamento ativo: ela é usada logo abaixo para
+        // restaurar a tela após login/sincronização (recarregar a página).
+        reiniciarFormulario(false, true);
         carregarConfigOficinaNaTela();
         carregarFotosVistasSalvas();
+        restaurarOrcamentoAtivo();
 
         calcularTotal();
         atualizarBotaoChecklistDinamico();
@@ -3771,13 +3816,169 @@ body.sio-menu-aberto{overflow:hidden}
         if (st === 'cancelado') return 'Link de aprovação cancelado pela oficina';
         return '';
     }
+    // Complemento: rodadas extras de aprovação depois do aceite original.
+    // Regra: complemento é item novo adicionado após a aprovação e/ou o
+    // aumento de valor de item já aprovado (só a diferença é enviada).
+    // Item já aprovado sem mudança não entra de novo; item recusado na
+    // aprovação original não vira complemento (é removido ao virar OS).
+    function rodadasComplemento(orc) {
+        return (orc && Array.isArray(orc.aprovacaoComplementos)) ? orc.aprovacaoComplementos : [];
+    }
+    function statusComplementoEfetivo(rodada) {
+        if (!rodada || !rodada.status) return null;
+        if (rodada.status === 'pendente' && rodada.expiraEm && Date.now() > Number(rodada.expiraEm)) return 'expirado';
+        return rodada.status;
+    }
+    function textoSeloComplemento(rodada) {
+        const st = statusComplementoEfetivo(rodada);
+        if (!st) return '';
+        if (st === 'aprovado') {
+            const itens = Array.isArray(rodada.itens) ? rodada.itens : [];
+            const aprovados = itens.filter(i => i.aprovado).length;
+            let txt = 'Complemento aprovado pelo cliente — ' + dataHoraAprovacao(rodada.respondidaEm);
+            if (itens.length) txt += ' · ' + aprovados + ' de ' + itens.length + ' itens';
+            if (rodada.total !== null && rodada.total !== undefined) txt += ' · ' + moedaAprovacao(rodada.total);
+            return txt;
+        }
+        if (st === 'recusado') {
+            let txt = 'Complemento recusado pelo cliente — ' + dataHoraAprovacao(rodada.respondidaEm);
+            if (rodada.motivoRecusa) txt += ' · Motivo: ' + rodada.motivoRecusa;
+            return txt;
+        }
+        if (st === 'pendente') return 'Aguardando aprovação do complemento — link enviado em ' + dataHoraAprovacao(rodada.enviadaEm) + ' (válido por 24 horas)';
+        if (st === 'expirado') return 'Link do complemento expirado (validade de 24 horas) — envie um novo link';
+        if (st === 'cancelado') return 'Link do complemento cancelado pela oficina';
+        return '';
+    }
+    function textosSelosAprovacao(orc) {
+        const textos = [];
+        const original = textoSeloAprovacao(orc);
+        if (original) textos.push(original);
+        rodadasComplemento(orc).forEach(function(r) {
+            const t = textoSeloComplemento(r);
+            if (t) textos.push(t);
+        });
+        return textos;
+    }
+    function normalizarDescricaoAprovacao(desc) {
+        return String(desc || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    }
+    function valorItemAprovacao(item) {
+        return Math.round(((parseFloat(item && item.valorPeca) || 0) + (parseFloat(item && item.valorMO) || 0)) * 100) / 100;
+    }
+    // Analisa os itens atuais contra o que o cliente já aprovou/recusou.
+    // Retorna, por item: estado e valores; e a lista do complemento
+    // (excesso ainda não aprovado) pronta para enviar.
+    function analisarAprovacaoItens(orc, itensAtuais) {
+        const resultado = { itens: [], complemento: [], complementoEnviavel: [], aguardandoComplemento: false };
+        if (!orc || orc.aprovacaoStatus !== 'aprovado') return resultado;
+        const aprovadoPorDesc = {};
+        const recusadoOriginalPorDesc = {};
+        const recusadoComplementoPorDesc = {};
+        const pendenteComplementoPorDesc = {};
+        const somar = function(mapa, desc, valor) {
+            const chave = normalizarDescricaoAprovacao(desc);
+            if (!chave) return;
+            mapa[chave] = Math.round(((mapa[chave] || 0) + (Number(valor) || 0)) * 100) / 100;
+        };
+        (Array.isArray(orc.aprovacaoItens) ? orc.aprovacaoItens : []).forEach(function(i) {
+            if (i.aprovado) somar(aprovadoPorDesc, i.descricao, i.valor);
+            else somar(recusadoOriginalPorDesc, i.descricao, i.valor);
+        });
+        rodadasComplemento(orc).forEach(function(rodada) {
+            const st = statusComplementoEfetivo(rodada);
+            (Array.isArray(rodada.itens) ? rodada.itens : []).forEach(function(i) {
+                if (st === 'aprovado' && i.aprovado) somar(aprovadoPorDesc, i.descricao, i.valor);
+                else if (st === 'aprovado' || st === 'recusado') somar(recusadoComplementoPorDesc, i.descricao, i.valor);
+                else if (st === 'pendente') somar(pendenteComplementoPorDesc, i.descricao, i.valor);
+            });
+            if (st === 'pendente') resultado.aguardandoComplemento = true;
+        });
+        const restanteAprovado = Object.assign({}, aprovadoPorDesc);
+        const restanteRecusadoComp = Object.assign({}, recusadoComplementoPorDesc);
+        const restantePendenteComp = Object.assign({}, pendenteComplementoPorDesc);
+        (itensAtuais || []).forEach(function(item, index) {
+            const desc = String(item.descricao || '');
+            const chave = normalizarDescricaoAprovacao(desc);
+            const valor = valorItemAprovacao(item);
+            const coberto = Math.min(valor, restanteAprovado[chave] || 0);
+            restanteAprovado[chave] = Math.round(((restanteAprovado[chave] || 0) - coberto) * 100) / 100;
+            const excesso = Math.round((valor - coberto) * 100) / 100;
+            const info = {
+                index: index, descricao: desc, valor: valor,
+                valorAprovado: Math.round(coberto * 100) / 100,
+                valorComplemento: excesso > 0.005 ? excesso : 0,
+                estado: 'aprovado', item: item
+            };
+            if (excesso <= 0.005) {
+                info.estado = 'aprovado';
+            } else if (coberto <= 0.005 && (recusadoOriginalPorDesc[chave] || 0) > 0) {
+                // Item recusado na aprovação original: não é complemento.
+                info.estado = 'recusado';
+                info.valorComplemento = 0;
+            } else {
+                const entrada = {
+                    descricao: desc, valor: excesso,
+                    valorItemAtual: valor, valorJaAprovado: info.valorAprovado,
+                    tipo: coberto > 0.005 ? 'aumento' : 'novo',
+                    item: item, index: index
+                };
+                if ((restantePendenteComp[chave] || 0) >= excesso - 0.005) {
+                    info.estado = 'complemento_aguardando';
+                    restantePendenteComp[chave] = Math.round(((restantePendenteComp[chave] || 0) - excesso) * 100) / 100;
+                    entrada.estado = 'aguardando';
+                } else if ((restanteRecusadoComp[chave] || 0) >= excesso - 0.005) {
+                    info.estado = 'complemento_recusado';
+                    restanteRecusadoComp[chave] = Math.round(((restanteRecusadoComp[chave] || 0) - excesso) * 100) / 100;
+                    entrada.estado = 'recusado';
+                } else {
+                    info.estado = coberto > 0.005 ? 'complemento_aumento' : 'complemento_novo';
+                    entrada.estado = 'enviavel';
+                    resultado.complementoEnviavel.push(entrada);
+                }
+                resultado.complemento.push(entrada);
+            }
+            resultado.itens.push(info);
+        });
+        return resultado;
+    }
+    function itensAprovacaoDaTela() {
+        const itens = [];
+        document.querySelectorAll('#tabelaPecas tbody tr').forEach(function(tr) {
+            const descEl = tr.querySelector('input[type="text"]');
+            const desc = descEl ? descEl.value.trim().toUpperCase() : '';
+            if (!desc) return;
+            const chk = tr.querySelectorAll('input[type="checkbox"]');
+            const troca = !!(chk[0] && chk[0].checked);
+            const pecaEl = tr.querySelector('.valor-peca');
+            const moEl = tr.querySelector('.valor-MO');
+            itens.push({
+                descricao: desc,
+                troca: troca,
+                reparo: !!(chk[1] && chk[1].checked),
+                pintura: !!(chk[2] && chk[2].checked),
+                ri: !!(tr.querySelector('input[name="ri"]') && tr.querySelector('input[name="ri"]').checked),
+                valorPeca: troca && pecaEl ? (parseFloat(pecaEl.value) || 0) : 0,
+                valorMO: moEl ? (parseFloat(moEl.value) || 0) : 0
+            });
+        });
+        return itens;
+    }
     function marcaAprovacaoItem(orc, item, index) {
-        if (!orc || orc.aprovacaoStatus !== 'aprovado' || !Array.isArray(orc.aprovacaoItens) || !orc.aprovacaoItens.length) return '';
-        let reg = null;
-        if (orc.aprovacaoItens[index] && String(orc.aprovacaoItens[index].descricao || '') === String(item.descricao || '')) reg = orc.aprovacaoItens[index];
-        else reg = orc.aprovacaoItens.find(i => String(i.descricao || '') === String(item.descricao || '')) || null;
-        if (!reg) return '';
-        return reg.aprovado ? '[AUTORIZADO]' : '[NÃO AUTORIZADO]';
+        if (!orc || orc.aprovacaoStatus !== 'aprovado') return '';
+        const itens = (orc.itens && orc.itens.length) ? orc.itens : [item];
+        const analise = analisarAprovacaoItens(orc, itens);
+        let info = analise.itens[index];
+        if (!info || normalizarDescricaoAprovacao(info.descricao) !== normalizarDescricaoAprovacao(item.descricao)) {
+            info = analise.itens.find(i => normalizarDescricaoAprovacao(i.descricao) === normalizarDescricaoAprovacao(item.descricao)) || null;
+        }
+        if (!info) return '';
+        if (info.estado === 'aprovado') return '[AUTORIZADO]';
+        if (info.estado === 'recusado') return '[NÃO AUTORIZADO]';
+        if (info.estado === 'complemento_aguardando') return '[COMPLEMENTO AGUARDANDO APROVAÇÃO]';
+        if (info.estado === 'complemento_recusado') return '[COMPLEMENTO NÃO AUTORIZADO]';
+        if (info.estado === 'complemento_aumento') return '[AUTORIZADO PARCIALMENTE — COMPLEMENTO NÃO APROVADO]';
+        return '[COMPLEMENTO NÃO APROVADO]';
     }
     function registroAtualAprovacao() {
         const idAtivo = document.getElementById('orcamentoIdAtivo').value;
@@ -3794,37 +3995,70 @@ body.sio-menu-aberto{overflow:hidden}
             if (b) b.style.display = sim ? '' : 'none';
         };
         const ehOrcamento = tipo !== 'ORDEM DE SERVIÇO';
+        const itensTela = itensAprovacaoDaTela();
+        const analise = analisarAprovacaoItens(orc, itensTela);
+        const rodadaPendente = rodadasComplemento(orc).filter(r => r.status === 'pendente').pop() || null;
         mostrar('btnEnviarAprovacao', ehOrcamento && st !== 'pendente' && st !== 'aprovado');
         mostrar('btnCopiarLinkAprovacao', ehOrcamento && st === 'pendente');
         mostrar('btnAtualizarAprovacao', !!orc && !!orc.aprovacaoToken && st === 'pendente');
         mostrar('btnCancelarLinkAprovacao', ehOrcamento && st === 'pendente');
+        mostrar('btnEnviarComplementoAprovacao', ehOrcamento && st === 'aprovado' && !analise.aguardandoComplemento && analise.complementoEnviavel.length > 0);
+        mostrar('btnCopiarLinkComplemento', ehOrcamento && !!rodadaPendente && statusComplementoEfetivo(rodadaPendente) === 'pendente');
+        mostrar('btnAtualizarComplemento', ehOrcamento && !!rodadaPendente);
+        mostrar('btnCancelarLinkComplemento', ehOrcamento && !!rodadaPendente && statusComplementoEfetivo(rodadaPendente) === 'pendente');
         mostrar('btnVirarOSAprovado', ehOrcamento && st === 'aprovado');
-        const texto = textoSeloAprovacao(orc);
-        if (!texto) { linha.style.display = 'none'; linha.innerHTML = ''; }
+        const selos = [];
+        const textoOriginal = textoSeloAprovacao(orc);
+        if (textoOriginal) selos.push({ texto: textoOriginal, status: st });
+        rodadasComplemento(orc).forEach(function(r) {
+            const t = textoSeloComplemento(r);
+            if (t) selos.push({ texto: t, status: statusComplementoEfetivo(r) });
+        });
+        if (!selos.length) { linha.style.display = 'none'; linha.innerHTML = ''; }
         else {
             linha.style.display = 'block';
-            linha.textContent = texto;
-            if (st === 'aprovado') { linha.style.background = '#dcfce7'; linha.style.color = '#15803d'; }
-            else if (st === 'pendente') { linha.style.background = '#fef3c7'; linha.style.color = '#b45309'; }
-            else if (st === 'recusado') { linha.style.background = '#fee2e2'; linha.style.color = '#b91c1c'; }
-            else { linha.style.background = '#f1f5f9'; linha.style.color = '#475569'; }
+            linha.innerHTML = '';
+            selos.forEach(function(selo) {
+                const div = document.createElement('div');
+                div.className = 'aprovacao-selo';
+                div.textContent = selo.texto;
+                if (selo.status === 'aprovado') { div.style.background = '#dcfce7'; div.style.color = '#15803d'; }
+                else if (selo.status === 'pendente') { div.style.background = '#fef3c7'; div.style.color = '#b45309'; }
+                else if (selo.status === 'recusado') { div.style.background = '#fee2e2'; div.style.color = '#b91c1c'; }
+                else { div.style.background = '#f1f5f9'; div.style.color = '#475569'; }
+                linha.appendChild(div);
+            });
         }
-        // Marca itens autorizados/não autorizados na lista
-        document.querySelectorAll('#tabelaPecas tbody tr').forEach(function(tr, idx) {
+        // Marca itens autorizados/não autorizados/complemento na lista
+        const textosMarca = {
+            aprovado: ['Autorizado pelo cliente', 'ok'],
+            recusado: ['Não autorizado', 'nao'],
+            complemento_aguardando: ['Complemento aguardando aprovação', 'pendente'],
+            complemento_recusado: ['Complemento não autorizado', 'nao'],
+            complemento_aumento: ['Autorizado parcialmente — falta aprovar o complemento', 'pendente'],
+            complemento_novo: ['Complemento não aprovado', 'pendente']
+        };
+        let idxItem = -1;
+        document.querySelectorAll('#tabelaPecas tbody tr').forEach(function(tr) {
             const antiga = tr.querySelector('.aprovacao-marca');
             if (antiga) antiga.remove();
-            if (!orc || st !== 'aprovado') return;
             const descEl = tr.querySelector('input[type="text"]');
             const desc = descEl ? descEl.value.trim().toUpperCase() : '';
             if (!desc) return;
-            const marca = marcaAprovacaoItem(orc, { descricao: desc }, idx);
-            if (!marca) return;
+            idxItem++;
+            if (!orc || st !== 'aprovado') return;
+            const info = analise.itens[idxItem];
+            if (!info || !textosMarca[info.estado]) return;
             const span = document.createElement('span');
-            span.className = 'aprovacao-marca ' + (marca === '[AUTORIZADO]' ? 'ok' : 'nao');
-            span.textContent = marca === '[AUTORIZADO]' ? 'Autorizado pelo cliente' : 'Não autorizado';
+            span.className = 'aprovacao-marca ' + textosMarca[info.estado][1];
+            span.textContent = textosMarca[info.estado][0] +
+                (info.valorComplemento > 0.005 ? ' · ' + moedaAprovacao(info.valorComplemento) : '');
             const wrap = tr.querySelector('.input-descricao-wrapper') || tr.querySelector('td');
             if (wrap) wrap.appendChild(span);
         });
+        // Mantém a escuta em tempo real alinhada com o que está na tela:
+        // só o documento pendente do orçamento aberto é escutado.
+        sincronizarEscutaAprovacao();
     }
     function gerarTokenAprovacao() {
         const alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -3852,9 +4086,10 @@ body.sio-menu-aberto{overflow:hidden}
             agendarEnvioOrcamentoNuvem(hist[i], true);
         }
         atualizarStatusTela();
+        if (typeof atualizarBadgeAprovacoes === 'function') atualizarBadgeAprovacoes();
         return hist[i];
     }
-    async function enviarParaAprovacao() {
+    async function enviarParaAprovacao(complemento) {
         const validacao = validarOrcamentoParaSalvar();
         if (!validacao.ok) {
             alert('Atenção: para enviar para aprovação, preencha: ' + validacao.faltando.join(', ') + '.');
@@ -3868,21 +4103,44 @@ body.sio-menu-aberto{overflow:hidden}
         await autoSalvarOrcamentoTempoReal(true);
         const orc = registroAtualAprovacao() || coletarDadosOrcamento();
         if (!orc.itens || !orc.itens.length) { alert('Adicione pelo menos um item válido.'); return; }
+        let entradas = null;
+        if (complemento) {
+            if (orc.aprovacaoStatus !== 'aprovado') { alert('O complemento só pode ser enviado depois da aprovação original do cliente.'); return; }
+            const analise = analisarAprovacaoItens(orc, orc.itens);
+            if (analise.aguardandoComplemento) { alert('Já existe um complemento aguardando aprovação. Verifique a resposta ou cancele o link antes de enviar outro.'); return; }
+            entradas = analise.complementoEnviavel;
+            if (!entradas.length) { alert('Não há complemento novo para aprovar: nenhum item novo nem aumento de valor em relação ao que o cliente já aprovou.'); return; }
+        }
         const cfg = obterConfig();
         const token = gerarTokenAprovacao();
         const agora = Date.now();
-        const itensSnapshot = orc.itens.map(function(item) {
+        const opsDe = function(item) {
             const ops = [];
             if (item.troca) ops.push('Troca');
             if (item.ri && !item.troca) ops.push('R&I');
             if (item.reparo) ops.push('Reparo');
             if (item.pintura) ops.push('Pintura');
-            return {
-                descricao: String(item.descricao || ''),
-                operacoes: ops.join(' / '),
-                valor: Math.round(((parseFloat(item.valorPeca) || 0) + (parseFloat(item.valorMO) || 0)) * 100) / 100
-            };
-        });
+            return ops;
+        };
+        const itensSnapshot = complemento
+            ? entradas.map(function(e) {
+                const ops = opsDe(e.item || {});
+                const rotulo = e.tipo === 'aumento'
+                    ? 'Complemento — aumento de ' + moedaAprovacao(e.valorJaAprovado) + ' para ' + moedaAprovacao(e.valorItemAtual)
+                    : 'Complemento — item novo';
+                return {
+                    descricao: String(e.descricao || ''),
+                    operacoes: rotulo + (ops.length ? ' · ' + ops.join(' / ') : ''),
+                    valor: Math.round(e.valor * 100) / 100
+                };
+            })
+            : orc.itens.map(function(item) {
+                return {
+                    descricao: String(item.descricao || ''),
+                    operacoes: opsDe(item).join(' / '),
+                    valor: Math.round(((parseFloat(item.valorPeca) || 0) + (parseFloat(item.valorMO) || 0)) * 100) / 100
+                };
+            });
         const total = Math.round(itensSnapshot.reduce((s, i) => s + i.valor, 0) * 100) / 100;
         const documento = {
             oficinaUid: window.usuarioFirebaseId,
@@ -3891,7 +4149,9 @@ body.sio-menu-aberto{overflow:hidden}
             clienteNome: String(orc.cliente || ''),
             veiculo: String(orc.veiculo || ''),
             placa: String(orc.placa || ''),
-            numeroOrcamento: String(orc.numOrcamento || ''),
+            numeroOrcamento: complemento
+                ? ((String(orc.numOrcamento || '').trim() ? String(orc.numOrcamento).trim() + ' — ' : '') + 'COMPLEMENTO')
+                : String(orc.numOrcamento || ''),
             itens: itensSnapshot,
             total: total,
             status: 'pendente',
@@ -3913,21 +4173,52 @@ body.sio-menu-aberto{overflow:hidden}
             alert('Não foi possível gerar o link de aprovação. Verifique a internet e as regras do Firebase (coleção aprovacoes) e tente novamente.');
             return;
         }
-        salvarEspelhoAprovacao(orc.id, {
-            aprovacaoStatus: 'pendente',
-            aprovacaoToken: token,
-            aprovacaoEnviadaEm: agora,
-            aprovacaoExpiraEm: documento.expiraEm,
-            aprovacaoRespondidaEm: null,
-            aprovacaoItens: [],
-            aprovacaoTotal: null,
-            aprovacaoMotivoRecusa: null
-        });
+        if (complemento) {
+            const rodadas = rodadasComplemento(orc).slice();
+            rodadas.push({
+                status: 'pendente',
+                token: token,
+                enviadaEm: agora,
+                expiraEm: documento.expiraEm,
+                respondidaEm: null,
+                itens: entradas.map(function(e) {
+                    return {
+                        descricao: String(e.descricao || ''),
+                        valor: Math.round(e.valor * 100) / 100,
+                        aprovado: false,
+                        valorItemAtual: Math.round(e.valorItemAtual * 100) / 100,
+                        valorJaAprovado: Math.round(e.valorJaAprovado * 100) / 100,
+                        tipo: e.tipo
+                    };
+                }),
+                total: null,
+                motivoRecusa: null,
+                vistaEm: null
+            });
+            salvarEspelhoAprovacao(orc.id, { aprovacaoComplementos: rodadas });
+        } else {
+            salvarEspelhoAprovacao(orc.id, {
+                aprovacaoStatus: 'pendente',
+                aprovacaoToken: token,
+                aprovacaoEnviadaEm: agora,
+                aprovacaoExpiraEm: documento.expiraEm,
+                aprovacaoRespondidaEm: null,
+                aprovacaoItens: [],
+                aprovacaoTotal: null,
+                aprovacaoMotivoRecusa: null,
+                aprovacaoVistaEm: null
+            });
+        }
         const link = urlAprovacao(token);
         const primeiroNome = String(orc.cliente || '').trim().split(' ')[0];
-        const msg = 'Olá' + (primeiroNome ? ', ' + primeiroNome : '') + '! Segue o orçamento do seu ' +
-            (orc.veiculo || 'veículo') + (orc.placa ? ' (' + orc.placa + ')' : '') +
-            ' para aprovação: ' + link + '\n\nÉ só abrir, conferir os itens e tocar em Autorizar. O link vale por 24 horas.';
+        const msg = complemento
+            ? 'Olá' + (primeiroNome ? ', ' + primeiroNome : '') + '! Surgiu um complemento no orçamento do seu ' +
+                (orc.veiculo || 'veículo') + (orc.placa ? ' (' + orc.placa + ')' : '') +
+                '. Segue só o complemento para aprovação: ' + link +
+                '\n\nO que você já aprovou continua valendo. É só abrir, conferir e tocar em Autorizar. O link vale por 24 horas.'
+            : 'Olá' + (primeiroNome ? ', ' + primeiroNome : '') + '! Segue o orçamento do seu ' +
+                (orc.veiculo || 'veículo') + (orc.placa ? ' (' + orc.placa + ')' : '') +
+                ' para aprovação: ' + link + '\n\nÉ só abrir, conferir os itens e tocar em Autorizar. O link vale por 24 horas.';
         const tel = String(orc.telefone || '').replace(/\D/g, '');
         if (tel.length === 11) {
             window.open('https://wa.me/55' + tel + '?text=' + encodeURIComponent(msg), '_blank');
@@ -3935,10 +4226,19 @@ body.sio-menu-aberto{overflow:hidden}
             alert('Link de aprovação gerado, mas o telefone do cliente está em branco ou incompleto.\n\nUse "Copiar link" para enviar por outro canal:\n' + link);
         }
     }
-    async function copiarLinkAprovacao() {
+    function rodadaComplementoPendente(orc) {
+        const rodadas = rodadasComplemento(orc);
+        for (let i = rodadas.length - 1; i >= 0; i--) {
+            if (rodadas[i].status === 'pendente') return { rodada: rodadas[i], indice: i };
+        }
+        return null;
+    }
+    async function copiarLinkAprovacao(complemento) {
         const orc = registroAtualAprovacao();
-        if (!orc || !orc.aprovacaoToken) { alert('Nenhum link de aprovação ativo neste orçamento.'); return; }
-        const link = urlAprovacao(orc.aprovacaoToken);
+        const pendente = complemento ? rodadaComplementoPendente(orc) : null;
+        const token = complemento ? (pendente && pendente.rodada.token) : (orc && orc.aprovacaoToken);
+        if (!token) { alert('Nenhum link de aprovação ativo neste orçamento.'); return; }
+        const link = urlAprovacao(token);
         try {
             await navigator.clipboard.writeText(link);
             alert('Link de aprovação copiado:\n' + link);
@@ -3946,52 +4246,206 @@ body.sio-menu-aberto{overflow:hidden}
             prompt('Copie o link de aprovação:', link);
         }
     }
-    async function cancelarLinkAprovacao() {
+    async function cancelarLinkAprovacao(complemento) {
         const orc = registroAtualAprovacao();
-        if (!orc || !orc.aprovacaoToken) return;
-        if (!confirm('Cancelar o link de aprovação? O cliente não conseguirá mais aprovar por ele.')) return;
+        if (!orc) return;
+        const pendente = complemento ? rodadaComplementoPendente(orc) : null;
+        const token = complemento ? (pendente && pendente.rodada.token) : orc.aprovacaoToken;
+        if (!token) return;
+        if (!confirm(complemento
+            ? 'Cancelar o link do complemento? O cliente não conseguirá mais aprovar o complemento por ele.'
+            : 'Cancelar o link de aprovação? O cliente não conseguirá mais aprovar por ele.')) return;
         try {
             const fs = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
-            await fs.updateDoc(fs.doc(window.firebaseDb, 'aprovacoes', orc.aprovacaoToken), { status: 'cancelado' });
+            await fs.updateDoc(fs.doc(window.firebaseDb, 'aprovacoes', token), { status: 'cancelado' });
         } catch (e) {
             console.error('Erro ao cancelar link de aprovação:', e);
             alert('Não foi possível cancelar o link na nuvem. Verifique a internet e tente novamente.');
             return;
         }
-        salvarEspelhoAprovacao(orc.id, { aprovacaoStatus: 'cancelado' });
+        if (complemento) {
+            const rodadas = rodadasComplemento(orc).slice();
+            rodadas[pendente.indice] = Object.assign({}, rodadas[pendente.indice], { status: 'cancelado' });
+            salvarEspelhoAprovacao(orc.id, { aprovacaoComplementos: rodadas });
+        } else {
+            salvarEspelhoAprovacao(orc.id, { aprovacaoStatus: 'cancelado' });
+        }
     }
-    let verificandoAprovacao = false;
-    async function verificarAprovacaoAtual(avisar) {
+    // Aplica no espelho local a resposta vinda do documento em `aprovacoes`
+    // (usado pela verificação manual e pela escuta em tempo real). Só aplica
+    // se o token ainda for o do orçamento e ele ainda estiver pendente, para
+    // uma resposta atrasada nunca sobrescrever um link novo.
+    function aplicarRespostaAprovacao(orcamentoId, complemento, token, d) {
+        if (!d || !d.status || d.status === 'pendente') return false;
+        const orc = lerHistorico().find(o => o.id == orcamentoId);
+        if (!orc) return false;
+        const respondidoMs = d.respondidoEm && typeof d.respondidoEm.toMillis === 'function'
+            ? d.respondidoEm.toMillis()
+            : (Number(d.respondidoEm) || null);
+        const itensResp = Array.isArray(d.itensAprovados)
+            ? d.itensAprovados.filter(i => i && typeof i === 'object').map(i => ({
+                descricao: String(i.descricao || ''),
+                valor: Math.round((Number(i.valor) || 0) * 100) / 100,
+                aprovado: i.aprovado === true
+            }))
+            : [];
+        if (complemento) {
+            const rodadas = rodadasComplemento(orc).slice();
+            const indice = rodadas.findIndex(r => r.token === token);
+            if (indice < 0 || rodadas[indice].status !== 'pendente') return false;
+            const anterior = rodadas[indice];
+            if (d.status === 'cancelado') {
+                // Cancelamento só muda o status; itens/valores da rodada ficam
+                rodadas[indice] = Object.assign({}, anterior, { status: 'cancelado' });
+            } else {
+                const itensMesclados = itensResp.map(function(i, idx) {
+                    const meta = (Array.isArray(anterior.itens) ? anterior.itens : [])[idx] || {};
+                    return {
+                        descricao: i.descricao,
+                        valor: i.valor,
+                        aprovado: i.aprovado,
+                        valorItemAtual: (meta.valorItemAtual === null || meta.valorItemAtual === undefined) ? null : Math.round((Number(meta.valorItemAtual) || 0) * 100) / 100,
+                        valorJaAprovado: (meta.valorJaAprovado === null || meta.valorJaAprovado === undefined) ? null : Math.round((Number(meta.valorJaAprovado) || 0) * 100) / 100,
+                        tipo: meta.tipo ? String(meta.tipo) : null
+                    };
+                });
+                rodadas[indice] = Object.assign({}, anterior, {
+                    status: String(d.status),
+                    respondidaEm: respondidoMs,
+                    itens: itensMesclados,
+                    total: (d.totalAprovado === null || d.totalAprovado === undefined)
+                        ? null : Math.round((Number(d.totalAprovado) || 0) * 100) / 100,
+                    motivoRecusa: d.motivoRecusa ? String(d.motivoRecusa) : null,
+                    vistaEm: null
+                });
+            }
+            salvarEspelhoAprovacao(orc.id, { aprovacaoComplementos: rodadas });
+            return true;
+        }
+        if (orc.aprovacaoToken !== token || orc.aprovacaoStatus !== 'pendente') return false;
+        if (d.status === 'cancelado') {
+            salvarEspelhoAprovacao(orc.id, { aprovacaoStatus: 'cancelado' });
+            return true;
+        }
+        salvarEspelhoAprovacao(orc.id, {
+            aprovacaoStatus: String(d.status),
+            aprovacaoRespondidaEm: respondidoMs,
+            aprovacaoItens: itensResp,
+            aprovacaoTotal: (d.totalAprovado === null || d.totalAprovado === undefined)
+                ? null : Math.round((Number(d.totalAprovado) || 0) * 100) / 100,
+            aprovacaoMotivoRecusa: d.motivoRecusa ? String(d.motivoRecusa) : null,
+            aprovacaoVistaEm: null
+        });
+        return true;
+    }
+
+    // ===== Escuta em tempo real da aprovação pendente =====
+    // Enquanto o orçamento aberto aguarda resposta (original ou complemento),
+    // o documento em `aprovacoes` é escutado com onSnapshot: quando o cliente
+    // responde, selo/marcas/botões atualizam na hora, sem recarregar a página.
+    // Só o documento pendente do orçamento aberto é escutado (1 leitura na
+    // abertura da escuta + 1 quando a resposta chega); a escuta para ao
+    // trocar/fechar o orçamento, ao responder, ao expirar o link e ao sair
+    // da conta. O onSnapshot já vem no carregamento do Firebase do index.
+    let escutaAprovacao = null; // { chave, unsub, timerExpiracao }
+    let escutaAprovacaoGeracao = 0;
+
+    function pararEscutaAprovacao() {
+        escutaAprovacaoGeracao++;
+        if (escutaAprovacao) {
+            if (escutaAprovacao.timerExpiracao) clearTimeout(escutaAprovacao.timerExpiracao);
+            if (escutaAprovacao.unsub) {
+                try { escutaAprovacao.unsub(); } catch (e) {}
+            }
+            escutaAprovacao = null;
+        }
+    }
+
+    function alvoEscutaAprovacao(orc) {
+        if (!orc) return null;
+        if (orc.aprovacaoStatus === 'pendente' && orc.aprovacaoToken
+            && statusAprovacaoEfetivo(orc) === 'pendente') {
+            return { complemento: false, token: orc.aprovacaoToken, expiraEm: Number(orc.aprovacaoExpiraEm) || null };
+        }
+        const pendente = rodadaComplementoPendente(orc);
+        if (pendente && pendente.rodada.token
+            && statusComplementoEfetivo(pendente.rodada) === 'pendente') {
+            return { complemento: true, token: pendente.rodada.token, expiraEm: Number(pendente.rodada.expiraEm) || null };
+        }
+        return null;
+    }
+
+    async function sincronizarEscutaAprovacao() {
         const orc = registroAtualAprovacao();
-        if (!orc || !orc.aprovacaoToken || !window.firebaseDb || verificandoAprovacao) return;
-        if (orc.aprovacaoStatus !== 'pendente') return;
+        const uid = window.usuarioFirebaseId;
+        const alvo = (orc && uid && window.firebaseDb) ? alvoEscutaAprovacao(orc) : null;
+        const chave = alvo ? [uid, orc.id, alvo.complemento ? 'complemento' : 'original', alvo.token].join('|') : null;
+        if (escutaAprovacao && escutaAprovacao.chave === chave) return;
+        pararEscutaAprovacao();
+        if (!alvo) return;
+        const geracao = escutaAprovacaoGeracao;
+        const orcamentoId = orc.id;
+        const escuta = { chave: chave, unsub: null, timerExpiracao: null };
+        escutaAprovacao = escuta;
+        // Ao vencer as 24h sem resposta, para de escutar e o selo vira expirado
+        if (alvo.expiraEm && alvo.expiraEm > Date.now()) {
+            escuta.timerExpiracao = setTimeout(function() {
+                if (escutaAprovacao !== escuta) return;
+                pararEscutaAprovacao();
+                atualizarStatusTela();
+            }, Math.min(alvo.expiraEm - Date.now() + 1000, 2147483647));
+        }
+        try {
+            const fs = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
+            // Trocou de orçamento/usuário enquanto o módulo carregava: não escuta
+            if (geracao !== escutaAprovacaoGeracao || escutaAprovacao !== escuta) return;
+            escuta.unsub = fs.onSnapshot(fs.doc(window.firebaseDb, 'aprovacoes', alvo.token), function(snap) {
+                if (geracao !== escutaAprovacaoGeracao || escutaAprovacao !== escuta) return;
+                if (!snap.exists()) return;
+                const d = snap.data() || {};
+                if (d.status && d.status !== 'pendente') {
+                    // salvarEspelhoAprovacao atualiza a tela e, sem pendência,
+                    // a sincronização da escuta encerra o listener sozinha
+                    aplicarRespostaAprovacao(orcamentoId, alvo.complemento, alvo.token, d);
+                }
+            }, function(err) {
+                console.error('Erro na escuta da aprovação:', err);
+            });
+        } catch (e) {
+            console.error('Erro ao iniciar escuta da aprovação:', e);
+            if (escutaAprovacao === escuta) pararEscutaAprovacao();
+        }
+    }
+
+    let verificandoAprovacao = false;
+    async function verificarAprovacaoAtual(avisar, complemento) {
+        const orc = registroAtualAprovacao();
+        if (!orc || !window.firebaseDb || verificandoAprovacao) return;
+        const pendente = rodadaComplementoPendente(orc);
+        if (!complemento && orc.aprovacaoStatus !== 'pendente' && pendente) complemento = true;
+        const token = complemento ? (pendente && pendente.rodada.token) : orc.aprovacaoToken;
+        if (!token) return;
+        if (!complemento && orc.aprovacaoStatus !== 'pendente') return;
         verificandoAprovacao = true;
         try {
             const fs = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
-            const snap = await fs.getDoc(fs.doc(window.firebaseDb, 'aprovacoes', orc.aprovacaoToken));
+            const snap = await fs.getDoc(fs.doc(window.firebaseDb, 'aprovacoes', token));
             if (!snap.exists()) return;
             const d = snap.data() || {};
             if (d.status && d.status !== 'pendente') {
-                const respondidoMs = d.respondidoEm && typeof d.respondidoEm.toMillis === 'function'
-                    ? d.respondidoEm.toMillis()
-                    : (Number(d.respondidoEm) || null);
-                salvarEspelhoAprovacao(orc.id, {
-                    aprovacaoStatus: String(d.status),
-                    aprovacaoRespondidaEm: respondidoMs,
-                    aprovacaoItens: Array.isArray(d.itensAprovados)
-                        ? d.itensAprovados.filter(i => i && typeof i === 'object').map(i => ({
-                            descricao: String(i.descricao || ''),
-                            valor: Math.round((Number(i.valor) || 0) * 100) / 100,
-                            aprovado: i.aprovado === true
-                        }))
-                        : [],
-                    aprovacaoTotal: (d.totalAprovado === null || d.totalAprovado === undefined)
-                        ? null : Math.round((Number(d.totalAprovado) || 0) * 100) / 100,
-                    aprovacaoMotivoRecusa: d.motivoRecusa ? String(d.motivoRecusa) : null
-                });
-                if (avisar) alert(textoSeloAprovacao(registroAtualAprovacao()));
+                aplicarRespostaAprovacao(orc.id, !!complemento, token, d);
+                if (avisar) {
+                    const atualizado = registroAtualAprovacao();
+                    const rodada = complemento
+                        ? rodadasComplemento(atualizado).find(r => r.token === token)
+                        : null;
+                    alert(complemento ? textoSeloComplemento(rodada) : textoSeloAprovacao(atualizado));
+                }
             } else if (avisar) {
-                alert(statusAprovacaoEfetivo(orc) === 'expirado'
+                const expirado = complemento
+                    ? statusComplementoEfetivo(pendente.rodada) === 'expirado'
+                    : statusAprovacaoEfetivo(orc) === 'expirado';
+                alert(expirado
                     ? 'O link expirou (validade de 24 horas) sem resposta do cliente.'
                     : 'O cliente ainda não respondeu. O link continua válido por até 24 horas do envio.');
             }
@@ -4005,7 +4459,22 @@ body.sio-menu-aberto{overflow:hidden}
     function virarOSAprovado() {
         const orc = registroAtualAprovacao();
         if (!orc || orc.aprovacaoStatus !== 'aprovado') return;
-        const recusados = (Array.isArray(orc.aprovacaoItens) ? orc.aprovacaoItens : []).filter(i => !i.aprovado);
+        const analise = analisarAprovacaoItens(orc, itensAprovacaoDaTela());
+        // Segurança: complemento não aprovado bloqueia a virada para OS.
+        // A oficina envia o complemento para aprovação ou remove/reverte
+        // o item — a OS só nasce com o que o cliente aprovou.
+        if (analise.complemento.length) {
+            const linhas = analise.complemento.map(function(e) {
+                const situacao = e.estado === 'aguardando' ? 'aguardando aprovação do cliente'
+                    : (e.estado === 'recusado' ? 'não autorizado pelo cliente' : 'ainda não enviado para aprovação');
+                return '• ' + e.descricao + ' — ' + moedaAprovacao(e.valor) + ' (' + situacao + ')';
+            });
+            alert('Não é possível virar OS ainda: existe complemento não aprovado.\n\n' +
+                linhas.join('\n') +
+                '\n\nEnvie o complemento para aprovação e aguarde o aceite, ou remova o item novo / volte o valor ao que foi aprovado. A OS só é criada com o que o cliente aprovou.');
+            return;
+        }
+        const recusados = analise.itens.filter(i => i.estado === 'recusado');
         let msg = 'Virar este orçamento em Ordem de Serviço e enviar o veículo ao Pátio (Aguardando)?';
         if (recusados.length) {
             msg += '\n\n' + recusados.length + ' item(ns) não autorizado(s) pelo cliente será(ão) removido(s) da OS:\n' +
@@ -4013,12 +4482,14 @@ body.sio-menu-aberto{overflow:hidden}
         }
         if (!confirm(msg)) return;
         if (recusados.length) {
-            const restantes = recusados.map(i => String(i.descricao || ''));
+            const indices = {};
+            recusados.forEach(i => { indices[i.index] = true; });
+            let idxItem = -1;
             document.querySelectorAll('#tabelaPecas tbody tr').forEach(function(tr) {
                 const descEl = tr.querySelector('input[type="text"]');
-                const desc = descEl ? descEl.value.trim().toUpperCase() : '';
-                const idx = restantes.indexOf(desc);
-                if (idx >= 0) { restantes.splice(idx, 1); tr.remove(); }
+                if (!descEl || !descEl.value.trim()) return;
+                idxItem++;
+                if (indices[idxItem]) tr.remove();
             });
             calcularTotal();
         }
@@ -4035,7 +4506,10 @@ body.sio-menu-aberto{overflow:hidden}
         }
     }
 
-    function reiniciarFormulario(salvar) {
+    function reiniciarFormulario(salvar, manterOrcamentoAtivo) {
+        // Novo/limpar esquece o orçamento lembrado (recarregar não o traz de
+        // volta). Na troca de usuário a memória é mantida para restaurar.
+        if (!manterOrcamentoAtivo) esquecerOrcamentoAtivo();
         document.getElementById('orcamentoForm').reset();
         document.getElementById('dataOS').value = '';
         document.getElementById('data').value = dataLocalHoje();
@@ -4320,6 +4794,29 @@ body.sio-menu-aberto{overflow:hidden}
             aprovacaoTotal: (existente && existente.aprovacaoTotal !== null && existente.aprovacaoTotal !== undefined)
                 ? Math.round((Number(existente.aprovacaoTotal) || 0) * 100) / 100 : null,
             aprovacaoMotivoRecusa: (existente && existente.aprovacaoMotivoRecusa) ? String(existente.aprovacaoMotivoRecusa) : null,
+            aprovacaoVistaEm: (existente && existente.aprovacaoVistaEm) ? Number(existente.aprovacaoVistaEm) : null,
+            aprovacaoComplementos: (existente && Array.isArray(existente.aprovacaoComplementos))
+                ? existente.aprovacaoComplementos.filter(r => r && typeof r === 'object').map(r => ({
+                    status: r.status ? String(r.status) : null,
+                    token: r.token ? String(r.token) : null,
+                    enviadaEm: r.enviadaEm ? Number(r.enviadaEm) : null,
+                    expiraEm: r.expiraEm ? Number(r.expiraEm) : null,
+                    respondidaEm: r.respondidaEm ? Number(r.respondidaEm) : null,
+                    itens: Array.isArray(r.itens)
+                        ? r.itens.filter(i => i && typeof i === 'object').map(i => ({
+                            descricao: String(i.descricao || ''),
+                            valor: Math.round((Number(i.valor) || 0) * 100) / 100,
+                            aprovado: i.aprovado === true,
+                            valorItemAtual: (i.valorItemAtual === null || i.valorItemAtual === undefined) ? null : Math.round((Number(i.valorItemAtual) || 0) * 100) / 100,
+                            valorJaAprovado: (i.valorJaAprovado === null || i.valorJaAprovado === undefined) ? null : Math.round((Number(i.valorJaAprovado) || 0) * 100) / 100,
+                            tipo: i.tipo ? String(i.tipo) : null
+                        }))
+                        : [],
+                    total: (r.total === null || r.total === undefined) ? null : Math.round((Number(r.total) || 0) * 100) / 100,
+                    motivoRecusa: r.motivoRecusa ? String(r.motivoRecusa) : null,
+                    vistaEm: r.vistaEm ? Number(r.vistaEm) : null
+                }))
+                : [],
             retrabalhos: (existente && Array.isArray(existente.retrabalhos))
                 ? existente.retrabalhos.filter(r => r && typeof r === 'object').map(r => ({
                     id: String(r.id || ('ret' + (r.dataRetorno || ''))),
@@ -4525,6 +5022,7 @@ body.sio-menu-aberto{overflow:hidden}
             historico.push(orcamento);
         }
         salvarHistorico(historico);
+        lembrarOrcamentoAtivo(orcamento.id);
 
         let promessaNuvem = null;
         if (window.usuarioFirebaseId && window.firebaseDb) {
@@ -4864,15 +5362,17 @@ body.sio-menu-aberto{overflow:hidden}
                 doc.text(`TOTAL: ${total}`, 155, y);
             }
 
-            const textoSeloAprov = textoSeloAprovacao(orcamentoTemp);
-            if (textoSeloAprov) {
+            const textosSelosAprov = textosSelosAprovacao(orcamentoTemp);
+            textosSelosAprov.forEach(function(textoSeloAprov) {
                 y += 9;
                 if (y > 280) { doc.addPage(); y = 20; }
                 doc.setFont("helvetica", "bold");
                 doc.setFontSize(9);
                 doc.setTextColor(orcamentoTemp.aprovacaoStatus === 'aprovado' ? 21 : 120, orcamentoTemp.aprovacaoStatus === 'aprovado' ? 128 : 90, orcamentoTemp.aprovacaoStatus === 'aprovado' ? 61 : 20);
-                doc.text(doc.splitTextToSize(textoSeloAprov, 180), 14, y);
-            }
+                const linhasSelo = doc.splitTextToSize(textoSeloAprov, 180);
+                doc.text(linhasSelo, 14, y);
+                y += (linhasSelo.length - 1) * 4.5;
+            });
             salvarPDF(doc, `${tipoDoc.replace(/\s+/g, '_')}_${veiculo}_${placa}.pdf`);
             return doc;
         } catch (e) {
@@ -4966,7 +5466,7 @@ body.sio-menu-aberto{overflow:hidden}
 
         const dataFmt = orc.data ? orc.data.split('-').reverse().join('/') : '-';
         let linhas = '';
-        orc.itens.forEach(item => {
+        orc.itens.forEach((item, index) => {
             let servicos = [];
             if (item.troca) servicos.push('T');
             if (item.ri && !item.troca) servicos.push('R&I');
@@ -4978,9 +5478,10 @@ body.sio-menu-aberto{overflow:hidden}
             const prefixo = perfilSeguradoraAtivo() ? '' : (servicos.length ? `[${servicos.join('/')}] ` : '');
             const opsHtml = perfilSeguradoraAtivo() ? htmlOperacoesSeguradora(item) : '';
 
+            const marcaAprovImp = marcaAprovacaoItem(orc, item, index);
             linhas += `
                 <tr>
-                    <td>${escapeHtml(prefixo + item.descricao)}${opsHtml}</td>
+                    <td>${escapeHtml((marcaAprovImp ? marcaAprovImp + ' ' : '') + prefixo + item.descricao)}${opsHtml}</td>
                     <td class="col-peca">${vPeca > 0 ? moedaBR(vPeca) : '-'}</td>
                     <td class="col-mo">${moedaBR(vMO)}</td>
                     <td class="col-valor">${moedaBR(vPeca + vMO)}</td>
@@ -4991,7 +5492,8 @@ body.sio-menu-aberto{overflow:hidden}
         const horasHtml = horasCliente.length ? `<span style="text-align:right;font-size:9pt;">${escapeHtml(horasCliente.join('  |  '))}</span>` : '';
         const logoHtml = cfg.logo ? `<img class="imp-logo" src="${cfg.logo}" alt="">` : '';
         const obsHtml = orc.observacoes ? `<div class="imp-obs"><b>Observações:</b><br>${escapeHtml(orc.observacoes).replace(/\n/g, '<br>')}</div>` : '';
-        const seloAprovHtml = textoSeloAprovacao(orc) ? `<div class="imp-obs"><b>${escapeHtml(textoSeloAprovacao(orc))}</b></div>` : '';
+        const selosAprov = textosSelosAprovacao(orc);
+        const seloAprovHtml = selosAprov.length ? `<div class="imp-obs"><b>${selosAprov.map(t => escapeHtml(t)).join('<br>')}</b></div>` : '';
         const totaisHtml = perfilSeguradoraAtivo()
             ? htmlResumoSeguradora(resumoSeguradora(orc.itens), orc.total, cor)
             : `<div class="imp-totais">
@@ -5158,6 +5660,16 @@ body.sio-menu-aberto{overflow:hidden}
             let historico = lerHistorico();
             historico = historico.filter(orc => orc.id !== id);
             salvarHistorico(historico);
+            // Excluído não volta ao recarregar, e a escuta da aprovação dele para
+            try {
+                if (Number(localStorage.getItem(chaveLS('orcamento_ativo'))) === Number(id)) {
+                    esquecerOrcamentoAtivo();
+                }
+            } catch (e) {}
+            if (String(document.getElementById('orcamentoIdAtivo').value) === String(id)
+                && typeof pararEscutaAprovacao === 'function') {
+                pararEscutaAprovacao();
+            }
 
             if (window.usuarioFirebaseId && window.firebaseDb) {
                 const uidAtual = window.usuarioFirebaseId;
@@ -5178,6 +5690,7 @@ body.sio-menu-aberto{overflow:hidden}
         let historico = lerHistorico();
         const orc = historico.find(o => o.id === id);
         if (orc) {
+            lembrarOrcamentoAtivo(orc.id);
             document.getElementById('orcamentoIdAtivo').value = orc.id;
             document.getElementById('tipoDocumento').value = orc.tipoDocumento || 'ORÇAMENTO';
             document.getElementById('numOrcamento').value = orc.numOrcamento || '';
@@ -8558,6 +9071,7 @@ body.sio-menu-aberto{overflow:hidden}
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirAgendaVeiculos()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>Agendamento</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirPatio()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.5-5A2 2 0 0 1 8.4 9.5h7.2a2 2 0 0 1 1.9 1.5L19 16"/><path d="M3 16h18v3h-2.5"/><path d="M3 19h2.5"/><circle cx="7.5" cy="19" r="1.6"/><circle cx="16.5" cy="19" r="1.6"/></svg>Pátio</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirRecebimento()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/></svg>Contas a Receber</button>
+    <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirAprovacoes()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>Aprovações <span id="badgeAprovacoes" class="sio-menu-badge" style="display:none">0</span></button>
     <button type="button" class="sio-menu-item sio-menu-oleo" onclick="fecharMenuLateralSio();abrirLembretesOleo()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.2 6 11a6 6 0 0 1-12 0c0-4.8 6-11 6-11z"/></svg>Lembretes de óleo <span id="badgeLembretesOleo" class="sio-menu-badge" style="display:none">0</span></button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirAutopecas()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Autopeças (cotação)</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirChatSio()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M9.5 10a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.8-1.1 1.6"/><circle cx="12" cy="16.6" r=".6" fill="currentColor"/></svg>Ajuda</button>
@@ -8568,7 +9082,7 @@ body.sio-menu-aberto{overflow:hidden}
 <script>
 (function(){
  var menu=document.getElementById('sioMenuLateral'),overlay=document.getElementById('sioMenuOverlay');
- window.abrirMenuLateralSio=function(){menu.classList.add('aberto');overlay.classList.add('aberto');menu.setAttribute('aria-hidden','false');document.body.classList.add('sio-menu-aberto');};
+ window.abrirMenuLateralSio=function(){if(typeof atualizarBadgeAprovacoes==='function')atualizarBadgeAprovacoes();if(typeof consultarAprovacoesAguardando==='function')consultarAprovacoesAguardando();menu.classList.add('aberto');overlay.classList.add('aberto');menu.setAttribute('aria-hidden','false');document.body.classList.add('sio-menu-aberto');};
  window.fecharMenuLateralSio=function(){menu.classList.remove('aberto');overlay.classList.remove('aberto');menu.setAttribute('aria-hidden','true');document.body.classList.remove('sio-menu-aberto');};
  var inicioX=null,inicioY=null,daBorda=false;
  document.addEventListener('touchstart',function(e){if(!e.touches.length)return;inicioX=e.touches[0].clientX;inicioY=e.touches[0].clientY;daBorda=inicioX<=28;},{passive:true});
@@ -8668,7 +9182,7 @@ body.sio-menu-aberto{overflow:hidden}
 })();
 </script>
 <style id="patioCss">
-#modalPatio,#modalRecebimento{display:none;position:fixed;inset:0;z-index:2147482100;background:rgba(15,23,42,.55);overflow:auto;padding:18px 12px}
+#modalPatio,#modalRecebimento,#modalAprovacoes{display:none;position:fixed;inset:0;z-index:2147482100;background:rgba(15,23,42,.55);overflow:auto;padding:18px 12px}
 .patio-card{max-width:640px;margin:0 auto;background:#fff;border-radius:20px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.25);box-sizing:border-box}
 .patio-topo{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.patio-topo h2{margin:0;color:#0f172a;font-size:22px;letter-spacing:-.01em}.patio-topo p{margin:5px 0 0;color:#64748b;font-size:13px;line-height:1.45}
 .patio-fechar{border:0;background:#f1f5f9;color:#475569;width:36px;height:36px;border-radius:50%;font-size:22px;cursor:pointer;flex:0 0 auto}
@@ -8690,6 +9204,12 @@ button.patio-cont.ativo span{font-weight:700}
 .patio-status.aguardando{background:#fef3c7;color:#b45309}.patio-status.em_servico{background:#dbeafe;color:#1d4ed8}.patio-status.pronto{background:#dcfce7;color:#15803d}.patio-status.entregue{background:#e2e8f0;color:#475569}
 .receb-busca{width:100%;box-sizing:border-box;margin-top:16px;padding:12px 14px;border:1px solid #cbd5e1;border-radius:12px;font-size:15px;font-family:inherit;background:#fff;color:#0f172a}
 .patio-item.entregue{box-shadow:inset 4px 0 #94a3b8,0 1px 3px rgba(15,23,42,.05)}
+.patio-item.recusado{box-shadow:inset 4px 0 #dc2626,0 1px 3px rgba(15,23,42,.05)}
+.patio-status.recusado{background:#fee2e2;color:#b91c1c}
+.aprovacoes-card{cursor:pointer}
+.aprovacoes-nova{background:#dc2626;color:#fff;font-size:10px;font-weight:800;letter-spacing:.05em;border-radius:999px;padding:2px 8px;vertical-align:2px}
+.aprovacoes-filtros{overflow-x:auto}
+.aprovacoes-filtros .patio-cont{flex:1 0 auto;padding:9px 10px}
 .receb-dia{margin-top:18px;color:#334155}
 .receb-titulo{margin:22px 2px 0;color:#64748b;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 .patio-resp{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid #f1f5f9;font-size:13px;color:#475569}
@@ -8863,15 +9383,15 @@ button.patio-cont.ativo span{font-weight:700}
   .modal-content { margin: 32px auto; }
   .modal-sio { max-width: 860px; padding: 20px; }
   #modalChecklist .modal-content { max-width: 980px; padding: 20px; }
-  #modalPatio, #modalRecebimento, #modalRetornoPatio, #modalLembretesOleo { left: 280px; padding: 28px; }
+  #modalPatio, #modalRecebimento, #modalAprovacoes, #modalRetornoPatio, #modalLembretesOleo { left: 280px; padding: 28px; }
   .patio-card { max-width: 1180px; padding: 24px; }
   #modalRetornoPatio .patio-card { max-width: 560px; }
   .oleo-card { max-width: 860px; padding: 24px; }
 
   /* ---- Pátio e Recebimento: cards em 2 colunas ---- */
-  #listaPatio, #listaRecebimento { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
-  #listaPatio .patio-item, #listaRecebimento .patio-item { margin-top: 0; }
-  #listaPatio .patio-vazio, #listaRecebimento .patio-vazio,
+  #listaPatio, #listaRecebimento, #listaAprovacoes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  #listaPatio .patio-item, #listaRecebimento .patio-item, #listaAprovacoes .patio-item { margin-top: 0; }
+  #listaPatio .patio-vazio, #listaRecebimento .patio-vazio, #listaAprovacoes .patio-vazio,
   #listaRecebimento .receb-titulo, #listaRecebimento .receb-dia { grid-column: 1 / -1; }
   .patio-contadores { max-width: 640px; }
 
@@ -9511,6 +10031,233 @@ button.patio-cont.ativo span{font-weight:700}
   salvar(orc);
   abrirPatio();
  };
+})();
+</script>
+<div id="modalAprovacoes" role="dialog" aria-modal="true" aria-label="Aprovações">
+ <div class="patio-card">
+  <div class="patio-topo"><div><h2>Aprovações</h2><p>Orçamentos enviados para aprovação do cliente: aguardando, aprovados, recusados e expirados. Toque num card para abrir o orçamento.</p></div><button type="button" class="patio-fechar" onclick="fecharAprovacoes()" aria-label="Fechar">&times;</button></div>
+  <input type="search" id="buscaAprovacoes" class="receb-busca" placeholder="Pesquisar por placa ou nº do orçamento" aria-label="Pesquisar por placa ou número do orçamento" oninput="filtrarAprovacoes(this.value)">
+  <div id="aprovacoesFiltros"></div>
+  <div id="listaAprovacoes"></div>
+ </div>
+</div>
+<script>
+(function(){
+ // ===== Área de Aprovações (retorno dos links de autorização) =====
+ // Decisões (recomendações da proposta, 2026-12-19): contador = respostas
+ // novas não vistas (zera ao abrir a tela); aprovado que virou OS sai da
+ // lista ativa; aprovados/recusados/expirados visíveis por 30 dias;
+ // descoberta de resposta consultando a nuvem só dos links aguardando ao
+ // abrir menu/tela (1 leitura por link aguardando), sem escuta permanente.
+ var DIA=24*60*60*1000;
+ var ROTULO={aguardando:'Aguardando',aprovado:'Aprovado',recusado:'Recusado',expirado:'Expirado'};
+ var CLASSE={aguardando:'aguardando',aprovado:'pronto',recusado:'recusado',expirado:'entregue'};
+ var FILTROS=[['todos','Todos'],['aguardando','Aguardando'],['aprovado','Aprovados'],['recusado','Recusados'],['expirado','Expirados']];
+ var ICO_P='<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto"><rect x="2" y="2" width="20" height="20" rx="5" fill="#2563EB"/><text x="12" y="17.5" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#fff">P</text></svg>';
+ function fmt(v){return (Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
+ function dh(ms){if(!ms)return '';var d=new Date(Number(ms));function p(x){return String(x).padStart(2,'0');}return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()+' às '+p(d.getHours())+'h'+p(d.getMinutes());}
+ function somaItens(itens){return (Array.isArray(itens)?itens:[]).reduce(function(s,i){return s+(Number(i&&i.valor)||0);},0);}
+ function estadoEfetivo(status,expiraEm){
+  if(status==='pendente')return (expiraEm&&Date.now()>Number(expiraEm))?'expirado':'aguardando';
+  return status||null;
+ }
+ function naoVista(e){
+  if(e.estado!=='aprovado'&&e.estado!=='recusado'&&e.estado!=='expirado')return false;
+  var quando=e.estado==='expirado'?e.expiraEm:e.respondidaEm;
+  return !e.vistaEm||(quando&&Number(e.vistaEm)<Number(quando));
+ }
+ function dentro30(e){
+  if(e.estado==='aguardando')return true;
+  var quando=e.estado==='expirado'?e.expiraEm:e.respondidaEm;
+  if(!quando)return true;
+  return Date.now()-Number(quando)<=30*DIA;
+ }
+ function entradas(){
+  if(typeof lerHistorico!=='function')return [];
+  var lista=[];
+  lerHistorico().forEach(function(o){
+   if(!o||o.excluido)return;
+   var ehOS=o.tipoDocumento==='ORDEM DE SERVIÇO';
+   if(o.aprovacaoStatus&&o.aprovacaoStatus!=='cancelado'){
+    var st=estadoEfetivo(o.aprovacaoStatus,o.aprovacaoExpiraEm);
+    // Aprovado que virou OS sai da lista ativa (fica no histórico da OS)
+    if(!(ehOS&&st==='aprovado')){
+     var itens=Array.isArray(o.aprovacaoItens)?o.aprovacaoItens:[];
+     lista.push({orc:o,complemento:false,indice:-1,estado:st,token:o.aprovacaoToken||null,
+      enviadaEm:o.aprovacaoEnviadaEm||null,expiraEm:o.aprovacaoExpiraEm||null,
+      respondidaEm:o.aprovacaoRespondidaEm||null,vistaEm:o.aprovacaoVistaEm||null,
+      motivo:o.aprovacaoMotivoRecusa||null,
+      valor:st==='aprovado'&&o.aprovacaoTotal!==null&&o.aprovacaoTotal!==undefined?Number(o.aprovacaoTotal):(Number(o.totalNum)||somaItens(itens)),
+      itensTotal:itens.length,itensAprovados:itens.filter(function(i){return i&&i.aprovado;}).length});
+    }
+   }
+   (Array.isArray(o.aprovacaoComplementos)?o.aprovacaoComplementos:[]).forEach(function(r,idx){
+    if(!r||!r.status||r.status==='cancelado')return;
+    var st2=estadoEfetivo(r.status,r.expiraEm);
+    if(ehOS&&st2==='aprovado')return;
+    var itens2=Array.isArray(r.itens)?r.itens:[];
+    lista.push({orc:o,complemento:true,indice:idx,estado:st2,token:r.token||null,
+     enviadaEm:r.enviadaEm||null,expiraEm:r.expiraEm||null,
+     respondidaEm:r.respondidaEm||null,vistaEm:r.vistaEm||null,
+     motivo:r.motivoRecusa||null,
+     valor:st2==='aprovado'&&r.total!==null&&r.total!==undefined?Number(r.total):somaItens(itens2),
+     itensTotal:itens2.length,itensAprovados:itens2.filter(function(i){return i&&i.aprovado;}).length});
+   });
+  });
+  lista=lista.filter(dentro30);
+  lista.forEach(function(e){e.nova=naoVista(e);});
+  lista.sort(function(a,b){
+   if(a.nova!==b.nova)return a.nova?-1:1;
+   if(a.estado==='aguardando'&&b.estado==='aguardando')return (a.expiraEm||0)-(b.expiraEm||0);
+   if(a.estado==='aguardando')return -1;
+   if(b.estado==='aguardando')return 1;
+   return (b.respondidaEm||b.expiraEm||b.enviadaEm||0)-(a.respondidaEm||a.expiraEm||a.enviadaEm||0);
+  });
+  return lista;
+ }
+ function normBusca(v){return String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');}
+ function casaBusca(o,termo){
+  if(!termo)return true;
+  return normBusca(o.placa).indexOf(termo)!==-1||normBusca(o.numOrcamento).indexOf(termo)!==-1;
+ }
+ function tempoRestante(expiraEm){
+  var ms=Number(expiraEm)-Date.now();
+  if(ms<=0)return 'expirado';
+  var min=Math.floor(ms/60000),h=Math.floor(min/60),m=min%60;
+  if(h>0)return 'faltam '+h+'h'+String(m).padStart(2,'0');
+  return 'faltam '+m+' min';
+ }
+ window.atualizarBadgeAprovacoes=function(){
+  var b=document.getElementById('badgeAprovacoes');if(!b)return;
+  var n=entradas().filter(function(e){return e.nova;}).length;
+  b.textContent=n;b.style.display=n>0?'':'none';
+ };
+ var consultando=false,ultimaConsulta=0;
+ async function consultarAguardando(){
+  if(consultando||!window.firebaseDb)return;
+  if(Date.now()-ultimaConsulta<20000)return;
+  var aguardando=entradas().filter(function(e){return e.estado==='aguardando'&&e.token;});
+  if(!aguardando.length){ultimaConsulta=Date.now();return;}
+  consultando=true;
+  try{
+   var fs=await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
+   for(var i=0;i<aguardando.length;i++){
+    var e=aguardando[i];
+    try{
+     var snap=await fs.getDoc(fs.doc(window.firebaseDb,'aprovacoes',e.token));
+     if(snap.exists()){
+      var d=snap.data()||{};
+      if(d.status&&d.status!=='pendente'&&typeof aplicarRespostaAprovacao==='function'){
+       aplicarRespostaAprovacao(e.orc.id,e.complemento,e.token,d);
+      }
+     }
+    }catch(err){console.error('Erro ao consultar aprovação aguardando:',err);}
+   }
+  }catch(err){console.error('Erro ao consultar aprovações:',err);}
+  consultando=false;ultimaConsulta=Date.now();
+  atualizarBadgeAprovacoes();
+  var modal=document.getElementById('modalAprovacoes');
+  if(modal&&modal.style.display==='block')renderAprovacoes(false);
+ }
+ window.consultarAprovacoesAguardando=consultarAguardando;
+ function marcarVistas(){
+  var hist=lerHistorico(),mudou=false,agora=Date.now();
+  hist.forEach(function(o){
+   if(!o||o.excluido)return;
+   var st=estadoEfetivo(o.aprovacaoStatus,o.aprovacaoExpiraEm);
+   if((st==='aprovado'||st==='recusado'||st==='expirado')&&naoVista({estado:st,respondidaEm:o.aprovacaoRespondidaEm,expiraEm:o.aprovacaoExpiraEm,vistaEm:o.aprovacaoVistaEm})){
+    o.aprovacaoVistaEm=agora;o.atualizadoEm=agora;mudou=true;
+    if(window.usuarioFirebaseId&&window.firebaseDb&&typeof agendarEnvioOrcamentoNuvem==='function')agendarEnvioOrcamentoNuvem(o,false);
+   }
+   (Array.isArray(o.aprovacaoComplementos)?o.aprovacaoComplementos:[]).forEach(function(r){
+    if(!r)return;
+    var st2=estadoEfetivo(r.status,r.expiraEm);
+    if((st2==='aprovado'||st2==='recusado'||st2==='expirado')&&naoVista({estado:st2,respondidaEm:r.respondidaEm,expiraEm:r.expiraEm,vistaEm:r.vistaEm})){
+     r.vistaEm=agora;o.atualizadoEm=agora;mudou=true;
+     if(window.usuarioFirebaseId&&window.firebaseDb&&typeof agendarEnvioOrcamentoNuvem==='function')agendarEnvioOrcamentoNuvem(o,false);
+    }
+   });
+  });
+  if(mudou)salvarHistorico(hist);
+ }
+ function htmlCard(e){
+  var o=e.orc,ehOS=o.tipoDocumento==='ORDEM DE SERVIÇO';
+  var detalhe='';
+  if(e.estado==='aguardando')detalhe='Link enviado em '+dh(e.enviadaEm)+' · '+tempoRestante(e.expiraEm)+' das 24 horas';
+  else if(e.estado==='aprovado')detalhe='Aprovado em '+dh(e.respondidaEm)+(e.itensTotal?' · '+e.itensAprovados+' de '+e.itensTotal+' itens':'')+' · autorizado '+fmt(e.valor);
+  else if(e.estado==='recusado')detalhe='Recusado em '+dh(e.respondidaEm)+(e.motivo?' · Motivo: '+escapeHtml(e.motivo):'');
+  else if(e.estado==='expirado')detalhe='Link expirado sem resposta (validade de 24 horas)';
+  var acoes='';
+  if(e.estado==='aguardando'&&e.token)acoes='<button type="button" class="patio-whats" onclick="event.stopPropagation();aprovacoesReenviarWhatsApp(\''+o.id+'\','+(e.complemento?'true':'false')+','+e.indice+')">Reenviar no WhatsApp</button>';
+  else if(e.estado==='expirado'&&!ehOS)acoes='<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-primary" onclick="event.stopPropagation();aprovacoesNovoLink(\''+o.id+'\','+(e.complemento?'true':'false')+')">Enviar novo link</button></div>';
+  else if(e.estado==='aprovado'&&!e.complemento&&!ehOS)acoes='<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-soft" onclick="event.stopPropagation();aprovacoesVirarOS(\''+o.id+'\')">'+ICO_P+' Virar OS e enviar ao Pátio</button></div>';
+  return '<div class="patio-item '+CLASSE[e.estado]+' aprovacoes-card" onclick="aprovacoesAbrirOrcamento(\''+o.id+'\')" role="button" tabindex="0">'
+   +'<div class="patio-linha"><span class="patio-veiculo">'+escapeHtml((o.veiculo||'Veículo')+(o.placa?' · '+o.placa:''))+(e.complemento?' — Complemento':'')+(e.nova?' <span class="aprovacoes-nova">Nova</span>':'')+'</span><span class="patio-status '+CLASSE[e.estado]+'">'+ROTULO[e.estado]+'</span></div>'
+   +'<div class="patio-dados">'+escapeHtml(o.cliente||'Cliente')+(o.numOrcamento?' · Orçamento nº '+escapeHtml(o.numOrcamento):'')+' · '+fmt(e.valor)+'</div>'
+   +'<div class="patio-dados">'+detalhe+'</div>'
+   +acoes+'</div>';
+ }
+ function renderAprovacoes(marcar){
+  var todas=entradas();
+  var filtro=window._filtroAprovacoes||'todos';
+  var campo=document.getElementById('buscaAprovacoes');
+  var termo=normBusca(campo?campo.value:(window._buscaAprovacoes||''));
+  var cont={todos:todas.length,aguardando:0,aprovado:0,recusado:0,expirado:0};
+  todas.forEach(function(e){cont[e.estado]++;});
+  document.getElementById('aprovacoesFiltros').innerHTML='<div class="patio-contadores aprovacoes-filtros">'
+   +FILTROS.map(function(f){
+     return '<button type="button" class="patio-cont '+(f[0]==='aguardando'?'aguardando':'')+(filtro===f[0]?' ativo':'')+'" onclick="filtrarEstadoAprovacoes(\''+f[0]+'\')"><span>'+f[1]+'</span><b>'+cont[f[0]]+'</b></button>';
+    }).join('')+'</div>';
+  var exibidas=todas.filter(function(e){
+   return (filtro==='todos'||e.estado===filtro)&&casaBusca(e.orc,termo);
+  });
+  document.getElementById('listaAprovacoes').innerHTML=exibidas.length
+   ? exibidas.map(htmlCard).join('')
+   : '<div class="patio-vazio">'+(termo?'Nenhuma aprovação encontrada para essa placa ou nº de orçamento.':'Nenhum orçamento enviado para aprovação por aqui.<br>Quando você enviar um link de aprovação, ele aparece nesta lista — aguardando, aprovado, recusado ou expirado.')+'</div>';
+  if(marcar){marcarVistas();}
+  atualizarBadgeAprovacoes();
+ }
+ window.abrirAprovacoes=function(){
+  document.getElementById('modalAprovacoes').style.display='block';
+  renderAprovacoes(true);
+  consultarAguardando();
+ };
+ window.fecharAprovacoes=function(){document.getElementById('modalAprovacoes').style.display='none';};
+ window.filtrarAprovacoes=function(valor){window._buscaAprovacoes=valor;renderAprovacoes(false);};
+ window.filtrarEstadoAprovacoes=function(filtro){window._filtroAprovacoes=filtro;renderAprovacoes(false);};
+ window.aprovacoesAbrirOrcamento=function(id){
+  fecharAprovacoes();
+  if(typeof carregarOrcamento==='function')carregarOrcamento(isNaN(Number(id))?id:Number(id));
+  window.scrollTo({top:0,behavior:'smooth'});
+ };
+ window.aprovacoesVirarOS=function(id){
+  aprovacoesAbrirOrcamento(id);
+  if(typeof virarOSAprovado==='function')virarOSAprovado();
+  atualizarBadgeAprovacoes();
+ };
+ window.aprovacoesNovoLink=function(id,complemento){
+  aprovacoesAbrirOrcamento(id);
+  if(typeof enviarParaAprovacao==='function')enviarParaAprovacao(!!complemento);
+ };
+ window.aprovacoesReenviarWhatsApp=function(id,complemento,indice){
+  var o=lerHistorico().find(function(x){return x&&x.id==id;});if(!o)return;
+  var token=complemento
+   ? ((Array.isArray(o.aprovacaoComplementos)&&o.aprovacaoComplementos[indice])?o.aprovacaoComplementos[indice].token:null)
+   : o.aprovacaoToken;
+  if(!token||typeof urlAprovacao!=='function')return;
+  var link=urlAprovacao(token);
+  var primeiroNome=String(o.cliente||'').trim().split(' ')[0];
+  var msg=complemento
+   ? 'Olá'+(primeiroNome?', '+primeiroNome:'')+'! Segue novamente o complemento do orçamento do seu '+(o.veiculo||'veículo')+(o.placa?' ('+o.placa+')':'')+' para aprovação: '+link+'\n\nO que você já aprovou continua valendo. É só abrir, conferir e tocar em Autorizar. O link vale por 24 horas do envio original.'
+   : 'Olá'+(primeiroNome?', '+primeiroNome:'')+'! Segue novamente o orçamento do seu '+(o.veiculo||'veículo')+(o.placa?' ('+o.placa+')':'')+' para aprovação: '+link+'\n\nÉ só abrir, conferir os itens e tocar em Autorizar. O link vale por 24 horas do envio original.';
+  var tel=String(o.telefone||'').replace(/\D/g,'');
+  if(tel.length===11)window.open('https://wa.me/55'+tel+'?text='+encodeURIComponent(msg),'_blank');
+  else alert('Telefone do cliente em branco ou incompleto. Link de aprovação:\n'+link);
+ };
+ document.addEventListener('DOMContentLoaded',function(){
+  setTimeout(atualizarBadgeAprovacoes,800);
+  setInterval(atualizarBadgeAprovacoes,60000);
+ });
 })();
 </script>
 </body>
