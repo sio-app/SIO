@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aprovação de orçamento — SIO</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; background: #f1f5f9; color: #1e293b; padding: 16px; }
+  .cartao { max-width: 560px; margin: 0 auto; background: #fff; border-radius: 14px; box-shadow: 0 2px 14px rgba(15,23,42,.10); overflow: hidden; }
+  .topo { background: #2563EB; color: #fff; padding: 20px; text-align: center; }
+  .topo .oficina { font-size: 20px; font-weight: 800; text-transform: uppercase; }
+  .topo .sub { font-size: 13px; opacity: .92; margin-top: 3px; }
+  .corpo { padding: 18px; }
+  .dados { font-size: 14px; line-height: 1.55; color: #334155; margin-bottom: 14px; }
+  .dados b { color: #1e293b; }
+  .item { display: flex; align-items: flex-start; gap: 12px; padding: 13px 12px; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 9px; cursor: pointer; }
+  .item.marcado { border-color: #2563EB; background: #eff6ff; }
+  .caixa { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 7px; border: 2px solid #cbd5e1; background: #fff; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 16px; margin-top: 1px; }
+  .item.marcado .caixa { background: #2563EB; border-color: #2563EB; }
+  .item .desc { flex: 1; min-width: 0; }
+  .item .nome { font-weight: 700; font-size: 15px; }
+  .item .ops { font-size: 12px; color: #64748b; margin-top: 2px; }
+  .item .valor { font-weight: 800; font-size: 15px; white-space: nowrap; }
+  .item:not(.marcado) .nome, .item:not(.marcado) .valor { color: #94a3b8; text-decoration: line-through; }
+  .total-linha { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 4px 4px; border-top: 1px dashed #cbd5e1; margin-top: 6px; }
+  .total-linha .rotulo { font-size: 14px; color: #475569; }
+  .total-linha .total { font-size: 22px; font-weight: 800; color: #2563EB; }
+  .btn { display: block; width: 100%; border: none; border-radius: 11px; padding: 16px; font-size: 16px; font-weight: 800; cursor: pointer; margin-top: 14px; }
+  .btn-autorizar { background: #22C55E; color: #fff; }
+  .btn-autorizar:disabled { background: #cbd5e1; cursor: default; }
+  .btn-recusar { background: #fff; color: #b91c1c; border: 1px solid #f0c4c4; font-size: 14px; padding: 13px; }
+  .motivo { display: none; margin-top: 12px; }
+  .motivo label { font-size: 13px; font-weight: 600; color: #475569; display: block; margin-bottom: 6px; }
+  .motivo textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 10px; padding: 11px; font-size: 15px; font-family: inherit; resize: vertical; min-height: 74px; }
+  .aviso { text-align: center; padding: 34px 22px; }
+  .aviso .titulo { font-size: 19px; font-weight: 800; margin-bottom: 8px; }
+  .aviso .texto { font-size: 14px; color: #475569; line-height: 1.55; }
+  .selo-ok { width: 62px; height: 62px; border-radius: 50%; background: #dcfce7; color: #15803d; display: flex; align-items: center; justify-content: center; margin: 0 auto 14px; }
+  .resumo-itens { text-align: left; margin: 16px 0 4px; font-size: 14px; line-height: 1.7; }
+  .rodape { text-align: center; font-size: 12px; color: #94a3b8; padding: 14px; }
+  .validade { font-size: 12px; color: #b45309; background: #fef3c7; border-radius: 8px; padding: 8px 11px; margin-bottom: 14px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="cartao">
+  <div class="topo">
+    <div class="oficina" id="oficinaNome">Orçamento</div>
+    <div class="sub">Orçamento para aprovação</div>
+  </div>
+  <div class="corpo" id="conteudo">
+    <div class="aviso"><div class="texto">Carregando orçamento...</div></div>
+  </div>
+</div>
+<div class="rodape">Aprovação registrada com data e hora · SIO</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import { getFirestore, doc, getDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+const firebaseConfig = {
+            apiKey: "AIzaSyC65QU3XM563XOk0a-MoC-j3TEsNPdfwuI",
+            authDomain: "sio-app-69fb3.firebaseapp.com",
+            projectId: "sio-app-69fb3",
+            storageBucket: "sio-app-69fb3.firebasestorage.app",
+            messagingSenderId: "661939622251",
+            appId: "1:661939622251:web:4a0fbf60ac79ecd334fc2e",
+            measurementId: "G-8JWF291R4E"
+        };
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const conteudo = document.getElementById('conteudo');
+const token = new URLSearchParams(window.location.search).get('t') || '';
+
+function moeda(n) {
+  return (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function dataHora(ms) {
+  if (!ms) return '';
+  const d = new Date(Number(ms));
+  const p = function(x) { return String(x).padStart(2, '0'); };
+  return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' às ' + p(d.getHours()) + 'h' + p(d.getMinutes());
+}
+function aviso(titulo, texto, ok) {
+  conteudo.innerHTML = '<div class="aviso">' +
+    (ok ? '<div class="selo-ok"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></div>' : '') +
+    '<div class="titulo">' + esc(titulo) + '</div><div class="texto">' + texto + '</div></div>';
+}
+function msDe(v) {
+  if (!v) return null;
+  if (typeof v.toMillis === 'function') return v.toMillis();
+  return Number(v) || null;
+}
+
+let dados = null;
+let marcados = [];
+
+function totalMarcado() {
+  return Math.round((dados.itens || []).reduce(function(s, item, i) {
+    return s + (marcados[i] ? (Number(item.valor) || 0) : 0);
+  }, 0) * 100) / 100;
+}
+function atualizarTotal() {
+  const el = document.getElementById('totalAprovado');
+  if (el) el.textContent = moeda(totalMarcado());
+  const btn = document.getElementById('btnAutorizar');
+  if (btn) btn.disabled = !marcados.some(Boolean);
+}
+function desenharFormulario() {
+  document.getElementById('oficinaNome').textContent = dados.oficinaNome || 'Orçamento';
+  marcados = (dados.itens || []).map(function() { return true; });
+  let html = '<div class="dados">' +
+    (dados.clienteNome ? 'Cliente: <b>' + esc(dados.clienteNome) + '</b><br>' : '') +
+    'Veículo: <b>' + esc(dados.veiculo || '-') + '</b>' +
+    (dados.placa ? ' · Placa <b>' + esc(dados.placa) + '</b>' : '') +
+    (dados.numeroOrcamento ? '<br>Orçamento Nº <b>' + esc(dados.numeroOrcamento) + '</b>' : '') +
+    '</div>' +
+    '<div class="validade">Confira os itens e autorize os serviços que deseja. Este link vale por 24 horas.</div>';
+  (dados.itens || []).forEach(function(item, i) {
+    html += '<div class="item marcado" data-i="' + i + '">' +
+      '<div class="caixa">✓</div>' +
+      '<div class="desc"><div class="nome">' + esc(item.descricao) + '</div>' +
+      (item.operacoes ? '<div class="ops">' + esc(item.operacoes) + '</div>' : '') + '</div>' +
+      '<div class="valor">' + moeda(item.valor) + '</div></div>';
+  });
+  html += '<div class="total-linha"><span class="rotulo">Total autorizado</span><span class="total" id="totalAprovado">' + moeda(totalMarcado()) + '</span></div>' +
+    '<button class="btn btn-autorizar" id="btnAutorizar">Autorizar serviços</button>' +
+    '<button class="btn btn-recusar" id="btnRecusar">Não autorizar</button>' +
+    '<div class="motivo" id="areaMotivo"><label for="motivoRecusa">Quer contar o motivo? (opcional)</label>' +
+    '<textarea id="motivoRecusa" maxlength="500" placeholder="Ex.: vou pensar, achei caro, farei só parte depois..."></textarea>' +
+    '<button class="btn btn-recusar" id="btnConfirmarRecusa">Confirmar: não autorizar</button></div>';
+  conteudo.innerHTML = html;
+  conteudo.querySelectorAll('.item').forEach(function(el) {
+    el.addEventListener('click', function() {
+      const i = Number(el.dataset.i);
+      marcados[i] = !marcados[i];
+      el.classList.toggle('marcado', marcados[i]);
+      el.querySelector('.caixa').textContent = marcados[i] ? '✓' : '';
+      atualizarTotal();
+    });
+  });
+  document.getElementById('btnAutorizar').addEventListener('click', autorizar);
+  document.getElementById('btnRecusar').addEventListener('click', function() {
+    document.getElementById('areaMotivo').style.display = 'block';
+    this.style.display = 'none';
+    document.getElementById('motivoRecusa').focus();
+  });
+  document.getElementById('btnConfirmarRecusa').addEventListener('click', recusar);
+  atualizarTotal();
+}
+async function responder(campos, tituloOk, textoOk) {
+  const btnA = document.getElementById('btnAutorizar');
+  const btnR = document.getElementById('btnConfirmarRecusa');
+  if (btnA) btnA.disabled = true;
+  if (btnR) btnR.disabled = true;
+  try {
+    await updateDoc(doc(db, 'aprovacoes', token), campos);
+    aviso(tituloOk, textoOk, campos.status === 'aprovado');
+  } catch (e) {
+    console.error(e);
+    aviso('Não foi possível registrar', 'O link pode ter expirado, já ter sido respondido ou a conexão falhou.<br>Fale com a oficina para receber um novo link.', false);
+  }
+}
+function autorizar() {
+  const itens = (dados.itens || []).map(function(item, i) {
+    return { descricao: String(item.descricao || ''), valor: Number(item.valor) || 0, aprovado: !!marcados[i] };
+  });
+  const total = totalMarcado();
+  const aprovados = itens.filter(function(i) { return i.aprovado; });
+  const lista = aprovados.map(function(i) { return '• ' + esc(i.descricao) + ' — ' + moeda(i.valor); }).join('<br>');
+  responder({
+    status: 'aprovado',
+    respondidoEm: serverTimestamp(),
+    itensAprovados: itens,
+    totalAprovado: total,
+    motivoRecusa: null
+  }, 'Autorização registrada',
+    'Obrigado! Sua autorização foi registrada agora, com data e hora, e a oficina já pode ver o aceite.' +
+    '<div class="resumo-itens"><b>Serviços autorizados:</b><br>' + lista + '<br><b>Total autorizado: ' + moeda(total) + '</b></div>');
+}
+function recusar() {
+  const motivo = (document.getElementById('motivoRecusa').value || '').trim().slice(0, 500);
+  responder({
+    status: 'recusado',
+    respondidoEm: serverTimestamp(),
+    itensAprovados: (dados.itens || []).map(function(item) {
+      return { descricao: String(item.descricao || ''), valor: Number(item.valor) || 0, aprovado: false };
+    }),
+    totalAprovado: 0,
+    motivoRecusa: motivo || null
+  }, 'Resposta registrada',
+    'Você não autorizou este orçamento. A oficina foi avisada' + (motivo ? ' e recebeu o seu motivo.' : '.') +
+    '<br>Se mudar de ideia, fale com a oficina para receber um novo link.');
+}
+async function iniciar() {
+  if (!token || token.length < 20) {
+    aviso('Link inválido', 'Este link de aprovação não é válido.<br>Peça um novo link à oficina.', false);
+    return;
+  }
+  try {
+    const snap = await getDoc(doc(db, 'aprovacoes', token));
+    if (!snap.exists()) {
+      aviso('Link inválido', 'Este orçamento não foi encontrado.<br>Peça um novo link à oficina.', false);
+      return;
+    }
+    dados = snap.data() || {};
+    document.getElementById('oficinaNome').textContent = dados.oficinaNome || 'Orçamento';
+    const expira = msDe(dados.expiraEm);
+    if (dados.status === 'cancelado') {
+      aviso('Link cancelado', 'A oficina cancelou este link de aprovação.<br>Fale com a oficina para receber um novo.', false);
+    } else if (dados.status === 'aprovado') {
+      const itens = Array.isArray(dados.itensAprovados) ? dados.itensAprovados.filter(function(i) { return i.aprovado; }) : [];
+      const lista = itens.map(function(i) { return '• ' + esc(i.descricao) + ' — ' + moeda(i.valor); }).join('<br>');
+      aviso('Orçamento já autorizado',
+        'Este orçamento já foi autorizado' + (msDe(dados.respondidoEm) ? ' em ' + dataHora(msDe(dados.respondidoEm)) : '') + '.' +
+        (lista ? '<div class="resumo-itens"><b>Serviços autorizados:</b><br>' + lista + '<br><b>Total autorizado: ' + moeda(dados.totalAprovado) + '</b></div>' : ''), true);
+    } else if (dados.status === 'recusado') {
+      aviso('Orçamento não autorizado',
+        'Este orçamento já foi respondido como não autorizado' + (msDe(dados.respondidoEm) ? ' em ' + dataHora(msDe(dados.respondidoEm)) : '') +
+        '.<br>Se mudar de ideia, fale com a oficina para receber um novo link.', false);
+    } else if (dados.status !== 'pendente' || (expira && Date.now() > expira)) {
+      aviso('Link expirado', 'Este link de aprovação venceu (validade de 24 horas).<br>Peça um novo link à oficina.', false);
+    } else {
+      desenharFormulario();
+    }
+  } catch (e) {
+    console.error(e);
+    aviso('Não foi possível carregar', 'Verifique sua internet e abra o link novamente.<br>Se continuar, fale com a oficina.', false);
+  }
+}
+iniciar();
+</script>
+</body>
+</html>

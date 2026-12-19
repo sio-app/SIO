@@ -1537,6 +1537,23 @@
             color: #b91c1c;
             line-height: 1.45;
         }
+        #linhaAprovacao {
+            display: none;
+            text-align: center;
+            margin-top: 8px;
+            font-size: 13px;
+            line-height: 1.45;
+            padding: 7px 10px;
+            border-radius: 8px;
+        }
+        .aprovacao-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .aprovacao-acoes .sio-btn { flex: 1 1 auto; }
+        .aprovacao-marca {
+            display: inline-block; margin-top: 4px; padding: 1px 8px;
+            border-radius: 999px; font-size: 11px; font-weight: 700;
+        }
+        .aprovacao-marca.ok { background: #dcfce7; color: #15803d; }
+        .aprovacao-marca.nao { background: #fee2e2; color: #b91c1c; }
 
         /* ---- Campos ---- */
         #orcamentoForm label,
@@ -2259,6 +2276,14 @@ body.sio-menu-aberto{overflow:hidden}
             </div>
             <div id="linhaResponsaveisOS"></div>
             <div id="linhaRetrabalhoOS"></div>
+            <div id="linhaAprovacao"></div>
+            <div class="aprovacao-acoes" id="acoesAprovacao">
+                <button type="button" id="btnEnviarAprovacao" class="sio-btn" style="display: none;" onclick="enviarParaAprovacao()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Enviar para aprovação</button>
+                <button type="button" id="btnCopiarLinkAprovacao" class="sio-btn sio-btn-soft" style="display: none;" onclick="copiarLinkAprovacao()">Copiar link</button>
+                <button type="button" id="btnAtualizarAprovacao" class="sio-btn sio-btn-soft" style="display: none;" onclick="verificarAprovacaoAtual(true)">Verificar resposta</button>
+                <button type="button" id="btnCancelarLinkAprovacao" class="sio-btn sio-btn-soft" style="display: none;" onclick="cancelarLinkAprovacao()">Cancelar link</button>
+                <button type="button" id="btnVirarOSAprovado" class="sio-btn" style="display: none; background: #16a34a;" onclick="virarOSAprovado()">Virar OS e enviar ao Pátio</button>
+            </div>
             <button type="button" id="btnEnviarPatio" class="sio-btn sio-btn-soft" style="display: none; margin-top: 10px;" onclick="enviarOSAtualParaPatio()"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto"><rect x="2" y="2" width="20" height="20" rx="5" fill="#2563EB"/><text x="12" y="17.5" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#fff">P</text></svg> Enviar para o pátio</button>
         </fieldset>
 
@@ -3669,6 +3694,7 @@ body.sio-menu-aberto{overflow:hidden}
     function atualizarStatusTela() {
         atualizarLinhaResponsaveisOS();
         atualizarLinhaRetrabalhoOS();
+        if (typeof atualizarAprovacaoTela === 'function') atualizarAprovacaoTela();
         const tipo = document.getElementById('tipoDocumento').value;
         const lbl = document.getElementById('lblStatusExecucao');
         const btnPatio = document.getElementById('btnEnviarPatio');
@@ -3707,6 +3733,300 @@ body.sio-menu-aberto{overflow:hidden}
             lbl.style.background = "#e6f1fb";
             if (btnPatio) btnPatio.style.display = 'none';
         }
+    }
+
+    // ===== Autorização do cliente (aceite por link, validade 24h) =====
+    function moedaAprovacao(n) {
+        return (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+    function dataHoraAprovacao(ms) {
+        if (!ms) return '';
+        const d = new Date(Number(ms));
+        const p = function(x) { return String(x).padStart(2, '0'); };
+        return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' às ' + p(d.getHours()) + 'h' + p(d.getMinutes());
+    }
+    function statusAprovacaoEfetivo(orc) {
+        if (!orc || !orc.aprovacaoStatus) return null;
+        if (orc.aprovacaoStatus === 'pendente' && orc.aprovacaoExpiraEm && Date.now() > Number(orc.aprovacaoExpiraEm)) return 'expirado';
+        return orc.aprovacaoStatus;
+    }
+    function textoSeloAprovacao(orc) {
+        const st = statusAprovacaoEfetivo(orc);
+        if (!st) return '';
+        if (st === 'aprovado') {
+            const itens = Array.isArray(orc.aprovacaoItens) ? orc.aprovacaoItens : [];
+            const aprovados = itens.filter(i => i.aprovado).length;
+            let txt = 'Aprovado pelo cliente — ' + dataHoraAprovacao(orc.aprovacaoRespondidaEm);
+            if (itens.length) txt += ' · ' + aprovados + ' de ' + itens.length + ' itens';
+            if (orc.aprovacaoTotal !== null && orc.aprovacaoTotal !== undefined) txt += ' · ' + moedaAprovacao(orc.aprovacaoTotal);
+            return txt;
+        }
+        if (st === 'recusado') {
+            let txt = 'Recusado pelo cliente — ' + dataHoraAprovacao(orc.aprovacaoRespondidaEm);
+            if (orc.aprovacaoMotivoRecusa) txt += ' · Motivo: ' + orc.aprovacaoMotivoRecusa;
+            return txt;
+        }
+        if (st === 'pendente') return 'Aguardando aprovação do cliente — link enviado em ' + dataHoraAprovacao(orc.aprovacaoEnviadaEm) + ' (válido por 24 horas)';
+        if (st === 'expirado') return 'Link de aprovação expirado (validade de 24 horas) — envie um novo link';
+        if (st === 'cancelado') return 'Link de aprovação cancelado pela oficina';
+        return '';
+    }
+    function marcaAprovacaoItem(orc, item, index) {
+        if (!orc || orc.aprovacaoStatus !== 'aprovado' || !Array.isArray(orc.aprovacaoItens) || !orc.aprovacaoItens.length) return '';
+        let reg = null;
+        if (orc.aprovacaoItens[index] && String(orc.aprovacaoItens[index].descricao || '') === String(item.descricao || '')) reg = orc.aprovacaoItens[index];
+        else reg = orc.aprovacaoItens.find(i => String(i.descricao || '') === String(item.descricao || '')) || null;
+        if (!reg) return '';
+        return reg.aprovado ? '[AUTORIZADO]' : '[NÃO AUTORIZADO]';
+    }
+    function registroAtualAprovacao() {
+        const idAtivo = document.getElementById('orcamentoIdAtivo').value;
+        return idAtivo ? (lerHistorico().find(o => o.id == idAtivo) || null) : null;
+    }
+    function atualizarAprovacaoTela() {
+        const linha = document.getElementById('linhaAprovacao');
+        if (!linha) return;
+        const tipo = document.getElementById('tipoDocumento').value;
+        const orc = registroAtualAprovacao();
+        const st = statusAprovacaoEfetivo(orc);
+        const mostrar = function(id, sim) {
+            const b = document.getElementById(id);
+            if (b) b.style.display = sim ? '' : 'none';
+        };
+        const ehOrcamento = tipo !== 'ORDEM DE SERVIÇO';
+        mostrar('btnEnviarAprovacao', ehOrcamento && st !== 'pendente' && st !== 'aprovado');
+        mostrar('btnCopiarLinkAprovacao', ehOrcamento && st === 'pendente');
+        mostrar('btnAtualizarAprovacao', !!orc && !!orc.aprovacaoToken && st === 'pendente');
+        mostrar('btnCancelarLinkAprovacao', ehOrcamento && st === 'pendente');
+        mostrar('btnVirarOSAprovado', ehOrcamento && st === 'aprovado');
+        const texto = textoSeloAprovacao(orc);
+        if (!texto) { linha.style.display = 'none'; linha.innerHTML = ''; }
+        else {
+            linha.style.display = 'block';
+            linha.textContent = texto;
+            if (st === 'aprovado') { linha.style.background = '#dcfce7'; linha.style.color = '#15803d'; }
+            else if (st === 'pendente') { linha.style.background = '#fef3c7'; linha.style.color = '#b45309'; }
+            else if (st === 'recusado') { linha.style.background = '#fee2e2'; linha.style.color = '#b91c1c'; }
+            else { linha.style.background = '#f1f5f9'; linha.style.color = '#475569'; }
+        }
+        // Marca itens autorizados/não autorizados na lista
+        document.querySelectorAll('#tabelaPecas tbody tr').forEach(function(tr, idx) {
+            const antiga = tr.querySelector('.aprovacao-marca');
+            if (antiga) antiga.remove();
+            if (!orc || st !== 'aprovado') return;
+            const descEl = tr.querySelector('input[type="text"]');
+            const desc = descEl ? descEl.value.trim().toUpperCase() : '';
+            if (!desc) return;
+            const marca = marcaAprovacaoItem(orc, { descricao: desc }, idx);
+            if (!marca) return;
+            const span = document.createElement('span');
+            span.className = 'aprovacao-marca ' + (marca === '[AUTORIZADO]' ? 'ok' : 'nao');
+            span.textContent = marca === '[AUTORIZADO]' ? 'Autorizado pelo cliente' : 'Não autorizado';
+            const wrap = tr.querySelector('.input-descricao-wrapper') || tr.querySelector('td');
+            if (wrap) wrap.appendChild(span);
+        });
+    }
+    function gerarTokenAprovacao() {
+        const alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+        const bytes = new Uint8Array(32);
+        crypto.getRandomValues(bytes);
+        let token = '';
+        bytes.forEach(function(b) { token += alfabeto[b % alfabeto.length]; });
+        return token;
+    }
+    function urlAprovacao(token) {
+        // Deriva da origem atual: no GitHub Pages vira
+        // https://USUARIO.github.io/REPOSITORIO/aprovar.html?t=TOKEN
+        // (aprovar.html publicado na mesma pasta do index).
+        try { return new URL('aprovar.html?t=' + encodeURIComponent(token), window.location.href).href; }
+        catch (e) { return 'aprovar.html?t=' + encodeURIComponent(token); }
+    }
+    function salvarEspelhoAprovacao(id, campos) {
+        const hist = lerHistorico();
+        const i = hist.findIndex(o => o.id == id);
+        if (i < 0) return null;
+        Object.assign(hist[i], campos);
+        hist[i].atualizadoEm = Date.now();
+        salvarHistorico(hist);
+        if (window.usuarioFirebaseId && window.firebaseDb && typeof agendarEnvioOrcamentoNuvem === 'function') {
+            agendarEnvioOrcamentoNuvem(hist[i], true);
+        }
+        atualizarStatusTela();
+        return hist[i];
+    }
+    async function enviarParaAprovacao() {
+        const validacao = validarOrcamentoParaSalvar();
+        if (!validacao.ok) {
+            alert('Atenção: para enviar para aprovação, preencha: ' + validacao.faltando.join(', ') + '.');
+            if (validacao.primeiro) validacao.primeiro.focus();
+            return;
+        }
+        if (!window.usuarioFirebaseId || !window.firebaseDb) {
+            alert('Faça login para enviar o link de aprovação (ele fica registrado na nuvem).');
+            return;
+        }
+        await autoSalvarOrcamentoTempoReal(true);
+        const orc = registroAtualAprovacao() || coletarDadosOrcamento();
+        if (!orc.itens || !orc.itens.length) { alert('Adicione pelo menos um item válido.'); return; }
+        const cfg = obterConfig();
+        const token = gerarTokenAprovacao();
+        const agora = Date.now();
+        const itensSnapshot = orc.itens.map(function(item) {
+            const ops = [];
+            if (item.troca) ops.push('Troca');
+            if (item.ri && !item.troca) ops.push('R&I');
+            if (item.reparo) ops.push('Reparo');
+            if (item.pintura) ops.push('Pintura');
+            return {
+                descricao: String(item.descricao || ''),
+                operacoes: ops.join(' / '),
+                valor: Math.round(((parseFloat(item.valorPeca) || 0) + (parseFloat(item.valorMO) || 0)) * 100) / 100
+            };
+        });
+        const total = Math.round(itensSnapshot.reduce((s, i) => s + i.valor, 0) * 100) / 100;
+        const documento = {
+            oficinaUid: window.usuarioFirebaseId,
+            orcamentoId: Number(orc.id),
+            oficinaNome: String(cfg.nome || ''),
+            clienteNome: String(orc.cliente || ''),
+            veiculo: String(orc.veiculo || ''),
+            placa: String(orc.placa || ''),
+            numeroOrcamento: String(orc.numOrcamento || ''),
+            itens: itensSnapshot,
+            total: total,
+            status: 'pendente',
+            criadoEm: agora,
+            expiraEm: agora + 24 * 60 * 60 * 1000, // convertido p/ Timestamp no envio
+            respondidoEm: null,
+            itensAprovados: [],
+            totalAprovado: null,
+            motivoRecusa: null
+        };
+        try {
+            const fs = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
+            await fs.setDoc(fs.doc(window.firebaseDb, 'aprovacoes', token), Object.assign({}, documento, {
+                criadoEm: fs.Timestamp.fromMillis(documento.criadoEm),
+                expiraEm: fs.Timestamp.fromMillis(documento.expiraEm)
+            }));
+        } catch (e) {
+            console.error('Erro ao gerar link de aprovação:', e);
+            alert('Não foi possível gerar o link de aprovação. Verifique a internet e as regras do Firebase (coleção aprovacoes) e tente novamente.');
+            return;
+        }
+        salvarEspelhoAprovacao(orc.id, {
+            aprovacaoStatus: 'pendente',
+            aprovacaoToken: token,
+            aprovacaoEnviadaEm: agora,
+            aprovacaoExpiraEm: documento.expiraEm,
+            aprovacaoRespondidaEm: null,
+            aprovacaoItens: [],
+            aprovacaoTotal: null,
+            aprovacaoMotivoRecusa: null
+        });
+        const link = urlAprovacao(token);
+        const primeiroNome = String(orc.cliente || '').trim().split(' ')[0];
+        const msg = 'Olá' + (primeiroNome ? ', ' + primeiroNome : '') + '! Segue o orçamento do seu ' +
+            (orc.veiculo || 'veículo') + (orc.placa ? ' (' + orc.placa + ')' : '') +
+            ' para aprovação: ' + link + '\n\nÉ só abrir, conferir os itens e tocar em Autorizar. O link vale por 24 horas.';
+        const tel = String(orc.telefone || '').replace(/\D/g, '');
+        if (tel.length === 11) {
+            window.open('https://wa.me/55' + tel + '?text=' + encodeURIComponent(msg), '_blank');
+        } else {
+            alert('Link de aprovação gerado, mas o telefone do cliente está em branco ou incompleto.\n\nUse "Copiar link" para enviar por outro canal:\n' + link);
+        }
+    }
+    async function copiarLinkAprovacao() {
+        const orc = registroAtualAprovacao();
+        if (!orc || !orc.aprovacaoToken) { alert('Nenhum link de aprovação ativo neste orçamento.'); return; }
+        const link = urlAprovacao(orc.aprovacaoToken);
+        try {
+            await navigator.clipboard.writeText(link);
+            alert('Link de aprovação copiado:\n' + link);
+        } catch (e) {
+            prompt('Copie o link de aprovação:', link);
+        }
+    }
+    async function cancelarLinkAprovacao() {
+        const orc = registroAtualAprovacao();
+        if (!orc || !orc.aprovacaoToken) return;
+        if (!confirm('Cancelar o link de aprovação? O cliente não conseguirá mais aprovar por ele.')) return;
+        try {
+            const fs = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
+            await fs.updateDoc(fs.doc(window.firebaseDb, 'aprovacoes', orc.aprovacaoToken), { status: 'cancelado' });
+        } catch (e) {
+            console.error('Erro ao cancelar link de aprovação:', e);
+            alert('Não foi possível cancelar o link na nuvem. Verifique a internet e tente novamente.');
+            return;
+        }
+        salvarEspelhoAprovacao(orc.id, { aprovacaoStatus: 'cancelado' });
+    }
+    let verificandoAprovacao = false;
+    async function verificarAprovacaoAtual(avisar) {
+        const orc = registroAtualAprovacao();
+        if (!orc || !orc.aprovacaoToken || !window.firebaseDb || verificandoAprovacao) return;
+        if (orc.aprovacaoStatus !== 'pendente') return;
+        verificandoAprovacao = true;
+        try {
+            const fs = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
+            const snap = await fs.getDoc(fs.doc(window.firebaseDb, 'aprovacoes', orc.aprovacaoToken));
+            if (!snap.exists()) return;
+            const d = snap.data() || {};
+            if (d.status && d.status !== 'pendente') {
+                const respondidoMs = d.respondidoEm && typeof d.respondidoEm.toMillis === 'function'
+                    ? d.respondidoEm.toMillis()
+                    : (Number(d.respondidoEm) || null);
+                salvarEspelhoAprovacao(orc.id, {
+                    aprovacaoStatus: String(d.status),
+                    aprovacaoRespondidaEm: respondidoMs,
+                    aprovacaoItens: Array.isArray(d.itensAprovados)
+                        ? d.itensAprovados.filter(i => i && typeof i === 'object').map(i => ({
+                            descricao: String(i.descricao || ''),
+                            valor: Math.round((Number(i.valor) || 0) * 100) / 100,
+                            aprovado: i.aprovado === true
+                        }))
+                        : [],
+                    aprovacaoTotal: (d.totalAprovado === null || d.totalAprovado === undefined)
+                        ? null : Math.round((Number(d.totalAprovado) || 0) * 100) / 100,
+                    aprovacaoMotivoRecusa: d.motivoRecusa ? String(d.motivoRecusa) : null
+                });
+                if (avisar) alert(textoSeloAprovacao(registroAtualAprovacao()));
+            } else if (avisar) {
+                alert(statusAprovacaoEfetivo(orc) === 'expirado'
+                    ? 'O link expirou (validade de 24 horas) sem resposta do cliente.'
+                    : 'O cliente ainda não respondeu. O link continua válido por até 24 horas do envio.');
+            }
+        } catch (e) {
+            console.error('Erro ao verificar aprovação:', e);
+            if (avisar) alert('Não foi possível verificar a resposta agora. Verifique a internet e tente novamente.');
+        } finally {
+            verificandoAprovacao = false;
+        }
+    }
+    function virarOSAprovado() {
+        const orc = registroAtualAprovacao();
+        if (!orc || orc.aprovacaoStatus !== 'aprovado') return;
+        const recusados = (Array.isArray(orc.aprovacaoItens) ? orc.aprovacaoItens : []).filter(i => !i.aprovado);
+        let msg = 'Virar este orçamento em Ordem de Serviço e enviar o veículo ao Pátio (Aguardando)?';
+        if (recusados.length) {
+            msg += '\n\n' + recusados.length + ' item(ns) não autorizado(s) pelo cliente será(ão) removido(s) da OS:\n' +
+                recusados.map(i => '• ' + i.descricao).join('\n');
+        }
+        if (!confirm(msg)) return;
+        if (recusados.length) {
+            const restantes = recusados.map(i => String(i.descricao || ''));
+            document.querySelectorAll('#tabelaPecas tbody tr').forEach(function(tr) {
+                const descEl = tr.querySelector('input[type="text"]');
+                const desc = descEl ? descEl.value.trim().toUpperCase() : '';
+                const idx = restantes.indexOf(desc);
+                if (idx >= 0) { restantes.splice(idx, 1); tr.remove(); }
+            });
+            calcularTotal();
+        }
+        document.getElementById('tipoDocumento').value = 'ORDEM DE SERVIÇO';
+        if (typeof registrarDataConversaoOS === 'function') registrarDataConversaoOS();
+        autoSalvarOrcamentoTempoReal(true);
+        atualizarStatusTela();
+        alert('Ordem de Serviço criada. O veículo entrou no Pátio como Aguardando.');
     }
 
     function novoOrcamento() {
@@ -3985,6 +4305,21 @@ body.sio-menu-aberto{overflow:hidden}
             patioAtualizadoEm: patioAtualizadoEm,
             pagamento: pagamentoExistente,
             pagamentos: pagamentosExistentes,
+            aprovacaoStatus: (existente && existente.aprovacaoStatus) ? String(existente.aprovacaoStatus) : null,
+            aprovacaoToken: (existente && existente.aprovacaoToken) ? String(existente.aprovacaoToken) : null,
+            aprovacaoEnviadaEm: (existente && existente.aprovacaoEnviadaEm) ? Number(existente.aprovacaoEnviadaEm) : null,
+            aprovacaoExpiraEm: (existente && existente.aprovacaoExpiraEm) ? Number(existente.aprovacaoExpiraEm) : null,
+            aprovacaoRespondidaEm: (existente && existente.aprovacaoRespondidaEm) ? Number(existente.aprovacaoRespondidaEm) : null,
+            aprovacaoItens: (existente && Array.isArray(existente.aprovacaoItens))
+                ? existente.aprovacaoItens.filter(i => i && typeof i === 'object').map(i => ({
+                    descricao: String(i.descricao || ''),
+                    valor: Math.round((Number(i.valor) || 0) * 100) / 100,
+                    aprovado: i.aprovado === true
+                }))
+                : [],
+            aprovacaoTotal: (existente && existente.aprovacaoTotal !== null && existente.aprovacaoTotal !== undefined)
+                ? Math.round((Number(existente.aprovacaoTotal) || 0) * 100) / 100 : null,
+            aprovacaoMotivoRecusa: (existente && existente.aprovacaoMotivoRecusa) ? String(existente.aprovacaoMotivoRecusa) : null,
             retrabalhos: (existente && Array.isArray(existente.retrabalhos))
                 ? existente.retrabalhos.filter(r => r && typeof r === 'object').map(r => ({
                     id: String(r.id || ('ret' + (r.dataRetorno || ''))),
@@ -4464,7 +4799,8 @@ body.sio-menu-aberto{overflow:hidden}
                 const vMO = parseFloat(item.valorMO || 0);
                 const opsSeg = perfilSeguradoraAtivo() ? operacoesItemSeguradora(item) : [];
                 const prefixo = perfilSeguradoraAtivo() ? '' : (servicos.length ? `[${servicos.join('/')}] ` : '');
-                const linhasDesc = doc.splitTextToSize(prefixo + String(item.descricao), 92);
+                const marcaAprov = marcaAprovacaoItem(orcamentoTemp, item, index);
+                const linhasDesc = doc.splitTextToSize((marcaAprov ? marcaAprov + ' ' : '') + prefixo + String(item.descricao), 92);
                 const alturaLinha = Math.max(8, linhasDesc.length * 3.8 + 4.2) + (opsSeg.length ? 5 : 0);
 
                 if (y + alturaLinha > 275) { doc.addPage(); y = 20; }
@@ -4528,6 +4864,15 @@ body.sio-menu-aberto{overflow:hidden}
                 doc.text(`TOTAL: ${total}`, 155, y);
             }
 
+            const textoSeloAprov = textoSeloAprovacao(orcamentoTemp);
+            if (textoSeloAprov) {
+                y += 9;
+                if (y > 280) { doc.addPage(); y = 20; }
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(9);
+                doc.setTextColor(orcamentoTemp.aprovacaoStatus === 'aprovado' ? 21 : 120, orcamentoTemp.aprovacaoStatus === 'aprovado' ? 128 : 90, orcamentoTemp.aprovacaoStatus === 'aprovado' ? 61 : 20);
+                doc.text(doc.splitTextToSize(textoSeloAprov, 180), 14, y);
+            }
             salvarPDF(doc, `${tipoDoc.replace(/\s+/g, '_')}_${veiculo}_${placa}.pdf`);
             return doc;
         } catch (e) {
@@ -4646,6 +4991,7 @@ body.sio-menu-aberto{overflow:hidden}
         const horasHtml = horasCliente.length ? `<span style="text-align:right;font-size:9pt;">${escapeHtml(horasCliente.join('  |  '))}</span>` : '';
         const logoHtml = cfg.logo ? `<img class="imp-logo" src="${cfg.logo}" alt="">` : '';
         const obsHtml = orc.observacoes ? `<div class="imp-obs"><b>Observações:</b><br>${escapeHtml(orc.observacoes).replace(/\n/g, '<br>')}</div>` : '';
+        const seloAprovHtml = textoSeloAprovacao(orc) ? `<div class="imp-obs"><b>${escapeHtml(textoSeloAprovacao(orc))}</b></div>` : '';
         const totaisHtml = perfilSeguradoraAtivo()
             ? htmlResumoSeguradora(resumoSeguradora(orc.itens), orc.total, cor)
             : `<div class="imp-totais">
@@ -4684,6 +5030,7 @@ body.sio-menu-aberto{overflow:hidden}
             </table>
             <div class="imp-legenda">${escapeHtml(TEXTO_LEGENDA_OPERACOES)}</div>
             ${obsHtml}
+            ${seloAprovHtml}
             ${totaisHtml}
         `;
     }
@@ -4898,6 +5245,7 @@ body.sio-menu-aberto{overflow:hidden}
             atualizarStatusTela();
             atualizarBotaoChecklistDinamico();
             fecharHistorico();
+            if (typeof verificarAprovacaoAtual === 'function') verificarAprovacaoAtual(false);
         }
     }
 
