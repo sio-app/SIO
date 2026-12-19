@@ -6793,7 +6793,8 @@ body.sio-menu-aberto{overflow:hidden}
             retrabalhosPeriodoOS(o, ini, fim).forEach(function(r) {
                 const motivo = String(r.motivo || '').trim();
                 const identifica = item.noPeriodo ? '' : `<b>${o.numOrcamento}</b> - ${o.cliente} · `;
-                html += `<tr style='border-bottom: 1px solid #f3e2e2;'><td colspan='2' style='padding:6px 4px 8px 14px; font-size:12px; color:#b35656;'>${identifica}Retrabalho — prejuízo: <b>${fmtMoeda(Number(r.custo) || 0)}</b>${motivo ? ' · ' + escapeHtml(motivo) : ''}</td></tr>`;
+                const veiculoPlaca = [String(o.veiculo || '').trim(), String(o.placa || '').trim()].filter(Boolean).map(escapeHtml).join(' · ');
+                html += `<tr style='border-bottom: 1px solid #f3e2e2;'><td colspan='2' style='padding:6px 4px 8px 14px; font-size:12px; color:#b35656;'>${identifica}Retrabalho — prejuízo: <b>${fmtMoeda(Number(r.custo) || 0)}</b>${veiculoPlaca ? ' · ' + veiculoPlaca : ''}${motivo ? ' · ' + escapeHtml(motivo) : ''}</td></tr>`;
             });
         });
         document.getElementById('lblFatTotalPecas').innerText = fmtMoeda(somaPecas);
@@ -6878,7 +6879,8 @@ body.sio-menu-aberto{overflow:hidden}
                 const linhasRet = retsPdf.map(function(r) {
                     const motivo = String(r.motivo || '').trim();
                     const identifica = item.noPeriodo ? '' : (String(o.numOrcamento || '-') + ' - ' + String(o.cliente || '') + ' · ');
-                    return doc.splitTextToSize(identifica + 'Retrabalho — prejuízo: ' + fmtMoedaPdf(Number(r.custo) || 0) + (motivo ? ' · ' + motivo : ''), 176);
+                    const veiculoPlaca = [String(o.veiculo || '').trim(), String(o.placa || '').trim()].filter(Boolean).join(' · ');
+                    return doc.splitTextToSize(identifica + 'Retrabalho — prejuízo: ' + fmtMoedaPdf(Number(r.custo) || 0) + (veiculoPlaca ? ' · ' + veiculoPlaca : '') + (motivo ? ' · ' + motivo : ''), 176);
                 });
                 const alturaRet = linhasRet.reduce(function(acc, l) { return acc + l.length * 3.8 + 1.2; }, 0);
                 const linhasCliente = item.noPeriodo ? doc.splitTextToSize(String(o.cliente + " (" + (o.veiculo || '') + ")"), 47) : [];
