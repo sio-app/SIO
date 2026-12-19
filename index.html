@@ -1957,11 +1957,11 @@
         body.perfil-seguradora #tabelaPecas tbody tr.casc-oculta { display: none !important; }
         .op-seg-troca .op-seg-btn { width: 100%; }
         .op-seg-hrs { position: relative; flex: 1; min-width: 0; }
-        .op-seg-hrs svg { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: #94a3b8; pointer-events: none; }
+        .op-seg-hrs svg { position: absolute; left: 7px; top: 50%; transform: translateY(-50%); width: 12px; height: 12px; color: #94a3b8; pointer-events: none; }
         .op-seg-horas {
             width: 100%;
             height: 40px;
-            padding: 0 8px 0 28px;
+            padding: 0 8px 0 24px;
             box-sizing: border-box;
             border: 1px solid #cbd5e1;
             border-radius: 10px;
@@ -2249,7 +2249,7 @@ body.sio-menu-aberto{overflow:hidden}
         <fieldset class="card-tipo">
             <div class="form-group">
                 <label for="tipoDocumento">Tipo de Documento:</label>
-                <select id="tipoDocumento" style="font-weight: 700;" onchange="registrarDataConversaoOS(); autoSalvarOrcamentoTempoReal()">
+                <select id="tipoDocumento" style="font-weight: 700;" onfocus="this.dataset.valorAnterior=this.value" onchange="if(confirmarTrocaTipoDocumento(this)){registrarDataConversaoOS(); autoSalvarOrcamentoTempoReal();}">
                     <option value="ORÇAMENTO" selected>ORÇAMENTO</option>
                     <option value="ORDEM DE SERVIÇO">ORDEM DE SERVIÇO</option>
                 </select>
@@ -2372,7 +2372,7 @@ body.sio-menu-aberto{overflow:hidden}
                                 <div class="valores-row-mobile">
                                     <div class="field-box valor-peca-container">
                                         <label>Valor Peça:</label>
-                                        <input type="number" step="0.01" min="0" value="0.00" class="valor-peca" onfocus="var c = this; c.select(); setTimeout(function() { c.select(); }, 0);" onmouseup="event.preventDefault();" oninput="calcularTotal(); autoSalvarOrcamentoTempoReal();">
+                                        <input type="number" step="0.01" min="0" value="0.00" class="valor-peca" disabled onfocus="var c = this; c.select(); setTimeout(function() { c.select(); }, 0);" onmouseup="event.preventDefault();" oninput="calcularTotal(); autoSalvarOrcamentoTempoReal();">
                                     </div>
                                     <div class="field-box">
                                         <label>Mão de Obra:</label>
@@ -2617,8 +2617,8 @@ body.sio-menu-aberto{overflow:hidden}
         <div class="sio-card" style="font-size: 13px; line-height: 1.8;">
             <div style="display:flex; justify-content:space-between;"><span>Total de Peças:</span><b id="lblFatTotalPecas">R$ 0,00</b></div>
             <div style="display:flex; justify-content:space-between;"><span>Total de Mão de Obra:</span><b id="lblFatTotalMO">R$ 0,00</b></div>
-            <div style="display:flex; justify-content:space-between; border-top:1px dashed #cbd5e1; margin-top:6px; padding-top:6px;"><span>Recebido no período:<br><small style="color:#64748b;">lançamentos do Recebimento no período</small></span><b id="lblFatRecebidoPeriodo" style="color:#15803d;">R$ 0,00</b></div>
-            <div style="display:flex; justify-content:space-between;"><span>A receber hoje:<br><small style="color:#64748b;">saldo em aberto das OS prontas/entregues</small></span><b id="lblFatAReceberHoje" style="color:#b45309;">R$ 0,00</b></div>
+            <div style="display:flex; justify-content:space-between; border-top:1px dashed #cbd5e1; margin-top:6px; padding-top:6px;"><span>Recebido no período:<br><small style="color:#64748b;">lançamentos de Contas a Receber no período</small></span><b id="lblFatRecebidoPeriodo" style="color:#15803d;">R$ 0,00</b></div>
+            <div style="display:flex; justify-content:space-between;"><span>A receber hoje:<br><small style="color:#64748b;">saldo em aberto das OS no pátio/entregues</small></span><b id="lblFatAReceberHoje" style="color:#b45309;">R$ 0,00</b></div>
             <div style="display:flex; justify-content:space-between;"><span>Prejuízo com retrabalho no período:<br><small style="color:#64748b;">custos de retornos por reclamação/garantia</small></span><b id="lblFatPrejuizoRetrabalho" style="color:#dc2626;">R$ 0,00</b></div>
         </div>
 
@@ -3581,6 +3581,20 @@ body.sio-menu-aberto{overflow:hidden}
         return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     }
 
+    // Voltar de OS para orçamento pede confirmação: desfaz a entrada no
+    // pátio e pode confundir faturamento/pagamentos já lançados.
+    function confirmarTrocaTipoDocumento(campo) {
+        const anterior = campo.dataset.valorAnterior || '';
+        if (anterior === 'ORDEM DE SERVIÇO' && campo.value === 'ORÇAMENTO') {
+            if (!confirm('Esta Ordem de Serviço vai voltar a ser orçamento e o veículo sai do pátio.\n\nQuer mesmo realizar esta alteração?')) {
+                campo.value = anterior;
+                return false;
+            }
+        }
+        campo.dataset.valorAnterior = campo.value;
+        return true;
+    }
+
     // Guarda o dia em que o orçamento virou Ordem de Serviço (o faturamento usa essa data)
     function registrarDataConversaoOS() {
         const campo = document.getElementById('dataOS');
@@ -3679,8 +3693,13 @@ body.sio-menu-aberto{overflow:hidden}
             }
             if (btnPatio) {
                 const jaTeveRetrabalho = !!(registro && Array.isArray(registro.retrabalhos) && registro.retrabalhos.length);
-                btnPatio.style.display = (!st || st === 'entregue') ? 'block' : 'none';
-                btnPatio.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto"><rect x="2" y="2" width="20" height="20" rx="5" fill="#2563EB"/><text x="12" y="17.5" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#fff">P</text></svg> ' + ((st === 'entregue' || jaTeveRetrabalho) ? 'Voltar para o pátio' : 'Enviar para o pátio');
+                // OS nova (ainda não salva ou recém-convertida) entra sozinha no
+                // pátio ao salvar: nada de botão piscando. O botão só aparece
+                // para OS antiga salva sem status, excluída do pátio ou entregue.
+                const osAntigaForaDoPatio = !!(registro && registro.tipoDocumento === 'ORDEM DE SERVIÇO' && !st);
+                btnPatio.style.display = (st === 'entregue' || osAntigaForaDoPatio) ? 'block' : 'none';
+                const rotuloBotao = (st === 'entregue' || jaTeveRetrabalho || (registro && registro.patioForaDoPatio)) ? 'Voltar para o pátio' : 'Enviar para o pátio';
+                btnPatio.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto"><rect x="2" y="2" width="20" height="20" rx="5" fill="#2563EB"/><text x="12" y="17.5" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#fff">P</text></svg> ' + rotuloBotao;
             }
         } else {
             lbl.innerText = "Status: Em aberto (Orçamento)";
@@ -3730,7 +3749,7 @@ body.sio-menu-aberto{overflow:hidden}
                         <div class="valores-row-mobile">
                             <div class="field-box valor-peca-container">
                                 <label>Valor Peça:</label>
-                                <input type="number" step="0.01" min="0" value="0.00" class="valor-peca" onfocus="var c = this; c.select(); setTimeout(function() { c.select(); }, 0);" onmouseup="event.preventDefault();" oninput="calcularTotal(); autoSalvarOrcamentoTempoReal();">
+                                <input type="number" step="0.01" min="0" value="0.00" class="valor-peca" disabled onfocus="var c = this; c.select(); setTimeout(function() { c.select(); }, 0);" onmouseup="event.preventDefault();" oninput="calcularTotal(); autoSalvarOrcamentoTempoReal();">
                             </div>
                             <div class="field-box">
                                 <label>Mão de Obra:</label>
@@ -3785,6 +3804,10 @@ body.sio-menu-aberto{overflow:hidden}
 
         const containerPeca = linha.querySelector('.valor-peca-container');
         const inputPeca = linha.querySelector('.valor-peca');
+        // No notebook o CSS mantém o Valor Peça sempre visível (cinza e
+        // desabilitado sem Troca) para as operações não se moverem; no
+        // celular ele continua aparecendo só ao marcar Troca.
+        inputPeca.disabled = !chkTroca.checked;
         if (chkTroca.checked) {
             containerPeca.style.display = 'block';
         } else {
@@ -3825,7 +3848,7 @@ body.sio-menu-aberto{overflow:hidden}
                 <div class="valores-row-mobile">
                     <div class="field-box valor-peca-container">
                         <label>Valor Peça:</label>
-                        <input type="number" step="0.01" min="0" value="0.00" class="valor-peca" onfocus="var c = this; c.select(); setTimeout(function() { c.select(); }, 0);" onmouseup="event.preventDefault();" oninput="calcularTotal(); autoSalvarOrcamentoTempoReal();">
+                        <input type="number" step="0.01" min="0" value="0.00" class="valor-peca" disabled onfocus="var c = this; c.select(); setTimeout(function() { c.select(); }, 0);" onmouseup="event.preventDefault();" oninput="calcularTotal(); autoSalvarOrcamentoTempoReal();">
                     </div>
                     <div class="field-box">
                         <label>Mão de Obra:</label>
@@ -3902,10 +3925,13 @@ body.sio-menu-aberto{overflow:hidden}
         const tipoAtual = document.getElementById('tipoDocumento').value;
         let patioStatus = (existente && existente.patioStatus) ? existente.patioStatus : null;
         let patioAtualizadoEm = (existente && existente.patioAtualizadoEm) ? existente.patioAtualizadoEm : null;
+        let patioForaDoPatio = false;
         if (tipoAtual === 'ORDEM DE SERVIÇO') {
             if (!patioStatus && (!existente || existente.tipoDocumento !== 'ORDEM DE SERVIÇO')) {
                 patioStatus = 'aguardando';
                 patioAtualizadoEm = Date.now();
+            } else if (!patioStatus && existente && existente.patioForaDoPatio) {
+                patioForaDoPatio = true;
             }
         } else {
             patioStatus = null;
@@ -3951,6 +3977,7 @@ body.sio-menu-aberto{overflow:hidden}
             checklistsComplementares: existente && Array.isArray(existente.checklistsComplementares) ? existente.checklistsComplementares : [],
             oleoAviso: (existente && existente.oleoAviso) ? existente.oleoAviso : null,
             patioStatus: patioStatus,
+            patioForaDoPatio: patioForaDoPatio,
             patioResponsavel: (existente && existente.patioResponsavel) ? String(existente.patioResponsavel) : '',
             patioResponsaveis: (existente && Array.isArray(existente.patioResponsaveis))
                 ? existente.patioResponsaveis.filter(r => r && typeof r === 'object' && String(r.nome || '').trim()).map(r => ({ nome: String(r.nome).trim(), funcao: String(r.funcao || '').trim() }))
@@ -4850,7 +4877,7 @@ body.sio-menu-aberto{overflow:hidden}
                             <div class="valores-row-mobile">
                                 <div class="field-box valor-peca-container" style="display: ${item.troca ? 'block' : 'none'};">
                                     <label>Valor Peça:</label>
-                                    <input type="number" step="0.01" value="${item.valorPeca || 0}" class="valor-peca" onfocus="var c = this; c.select(); setTimeout(function() { c.select(); }, 0);" onmouseup="event.preventDefault();" oninput="calcularTotal(); autoSalvarOrcamentoTempoReal();">
+                                    <input type="number" step="0.01" value="${item.valorPeca || 0}" class="valor-peca" ${item.troca ? '' : 'disabled'} onfocus="var c = this; c.select(); setTimeout(function() { c.select(); }, 0);" onmouseup="event.preventDefault();" oninput="calcularTotal(); autoSalvarOrcamentoTempoReal();">
                                 </div>
                                 <div class="field-box">
                                     <label>Mão de Obra:</label>
@@ -6199,7 +6226,7 @@ body.sio-menu-aberto{overflow:hidden}
         ['SEMIEIXO DIANT DIR', 1.00, 0],
         ['SEMIEIXO DIANT ESQ', 1.00, 0],
         ['SERVO FREIO', 1.00, 0],
-        ['TAMPA TRASEIRA', 1.00, 6.00],
+        [['TAMPA TRASEIRA', 'TAMPA DA MALA'], 1.00, 6.00],
         ['TAPETE DO ASSOALHO DIANT', 1.50, 0],
         ['TERMINAL DA DIREÇÃO', 0.20, 0],
         ['TETO', 8.00, 8.00],
@@ -6914,7 +6941,7 @@ body.sio-menu-aberto{overflow:hidden}
             doc.text(`RECEBIDO NO PERÍODO: ${fmtMoedaPdf(resumoRecebPdf.recebidoPeriodo)}`, 14, y);
             y += 6;
             doc.setTextColor(180, 83, 9);
-            doc.text(`A RECEBER HOJE (saldo em aberto das OS prontas/entregues): ${fmtMoedaPdf(resumoRecebPdf.aReceberHoje)}`, 14, y);
+            doc.text(`A RECEBER HOJE (saldo em aberto das OS no pátio/entregues): ${fmtMoedaPdf(resumoRecebPdf.aReceberHoje)}`, 14, y);
             y += 6;
             if (y > 282) { doc.addPage(); y = 20; }
             doc.setTextColor(220, 38, 38);
@@ -8140,7 +8167,9 @@ body.sio-menu-aberto{overflow:hidden}
 
     // ---- Impede o mesmo item duas vezes no mesmo orçamento (digitado ou por voz) ----
     function chaveItemOrcamento(texto) {
-        return String(texto || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+        const chave = String(texto || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+        // tampa da mala e tampa traseira são a mesma peça
+        return chave === 'tampadamala' ? 'tampatraseira' : chave;
     }
 
     function itemJaExisteNoOrcamento(texto, ignorarCampo) {
@@ -8178,7 +8207,7 @@ body.sio-menu-aberto{overflow:hidden}
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirFaturamento()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Faturamento</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirAgendaVeiculos()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>Agendamento</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirPatio()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.5-5A2 2 0 0 1 8.4 9.5h7.2a2 2 0 0 1 1.9 1.5L19 16"/><path d="M3 16h18v3h-2.5"/><path d="M3 19h2.5"/><circle cx="7.5" cy="19" r="1.6"/><circle cx="16.5" cy="19" r="1.6"/></svg>Pátio</button>
-    <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirRecebimento()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/></svg>Recebimento</button>
+    <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirRecebimento()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/></svg>Contas a Receber</button>
     <button type="button" class="sio-menu-item sio-menu-oleo" onclick="fecharMenuLateralSio();abrirLembretesOleo()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.2 6 11a6 6 0 0 1-12 0c0-4.8 6-11 6-11z"/></svg>Lembretes de óleo <span id="badgeLembretesOleo" class="sio-menu-badge" style="display:none">0</span></button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirAutopecas()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Autopeças (cotação)</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirChatSio()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M9.5 10a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.8-1.1 1.6"/><circle cx="12" cy="16.6" r=".6" fill="currentColor"/></svg>Ajuda</button>
@@ -8309,6 +8338,9 @@ button.patio-cont.ativo span{font-weight:700}
 .patio-veiculo{font-weight:700;color:#0f172a;font-size:16px}.patio-dados{color:#64748b;font-size:13px;margin-top:4px;line-height:1.45}
 .patio-status{flex:0 0 auto;font-size:11px;font-weight:700;border-radius:999px;padding:4px 10px}
 .patio-status.aguardando{background:#fef3c7;color:#b45309}.patio-status.em_servico{background:#dbeafe;color:#1d4ed8}.patio-status.pronto{background:#dcfce7;color:#15803d}.patio-status.entregue{background:#e2e8f0;color:#475569}
+.receb-busca{width:100%;box-sizing:border-box;margin-top:16px;padding:12px 14px;border:1px solid #cbd5e1;border-radius:12px;font-size:15px;font-family:inherit;background:#fff;color:#0f172a}
+.patio-item.entregue{box-shadow:inset 4px 0 #94a3b8,0 1px 3px rgba(15,23,42,.05)}
+.receb-dia{margin-top:18px;color:#334155}
 .receb-titulo{margin:22px 2px 0;color:#64748b;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 .patio-resp{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid #f1f5f9;font-size:13px;color:#475569}
 .patio-resp>span{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#94a3b8}
@@ -8379,6 +8411,9 @@ button.patio-cont.ativo span{font-weight:700}
   #sioMenuOverlay { display: none !important; }
   body.sio-menu-aberto { overflow: auto; }
   .top-bar .btn-menu-sio { display: none; }
+  /* Sem o botão Menu (menu já fixo), o "i" de informações vai para a
+     direita da barra superior, como no celular */
+  #btnNotificacoesSio { margin-left: auto; }
   .sio-menu-item { padding: 13px 14px; }
   .sio-menu-item:hover { background: #eff6ff; }
   /* Sem menu sobre a tela de login / aviso de vencimento */
@@ -8437,6 +8472,11 @@ button.patio-cont.ativo span{font-weight:700}
     width: 100%; height: 40px; padding: 8px; font-size: 15px;
     text-align: right; box-sizing: border-box;
   }
+  /* Valor Peça sempre visível no notebook: sem Troca fica cinza e
+     desabilitado, e as operações não pulam de lugar ao marcar Troca.
+     O display inline 'none' continua valendo para o cálculo (valor zero). */
+  #orcamentoForm .valor-peca-container { display: block !important; }
+  #orcamentoForm .valor-peca:disabled { background: #f1f5f9; color: #94a3b8; }
   /* Lixeira fechando a linha. O total do item NÃO aparece na tela do
      notebook (pedido do Igor): ele só sai no orçamento impresso/PDF.
      O cálculo continua igual — é só display. */
@@ -8457,8 +8497,8 @@ button.patio-cont.ativo span{font-weight:700}
   #orcamentoForm .op-seg-btn:hover { border-color: var(--btn-azul); color: var(--btn-azul); }
   #orcamentoForm .op-seg-btn.ativo { background: var(--btn-azul); border-color: var(--btn-azul); color: #fff; }
   #orcamentoForm .op-seg-troca .op-seg-btn { width: auto; }
-  #orcamentoForm .op-seg-hrs { flex: none; width: 60px; }
-  #orcamentoForm .op-seg-horas { height: 40px; border-radius: 8px; font-size: 14px; }
+  #orcamentoForm .op-seg-hrs { flex: none; width: 72px; }
+  #orcamentoForm .op-seg-horas { height: 40px; border-radius: 8px; font-size: 14px; padding: 0 7px 0 23px; }
   #orcamentoForm .op-seg-valor { margin-top: 3px; font-size: 11px; }
   #orcamentoForm .op-seg-aviso { margin-top: 4px; text-align: left; }
   /* Botão de cascata (seguradora) desce para baixo da linha do item */
@@ -8482,7 +8522,7 @@ button.patio-cont.ativo span{font-weight:700}
   #listaPatio, #listaRecebimento { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
   #listaPatio .patio-item, #listaRecebimento .patio-item { margin-top: 0; }
   #listaPatio .patio-vazio, #listaRecebimento .patio-vazio,
-  #listaRecebimento .receb-titulo { grid-column: 1 / -1; }
+  #listaRecebimento .receb-titulo, #listaRecebimento .receb-dia { grid-column: 1 / -1; }
   .patio-contadores { max-width: 640px; }
 
   /* ---- Agendamento: calendário e lista do dia lado a lado ---- */
@@ -8517,7 +8557,8 @@ button.patio-cont.ativo span{font-weight:700}
   #orcamentoForm .valores-row-mobile input { padding: 8px 7px; font-size: 14px; }
   #orcamentoForm .btn-lixeira { width: 32px; }
   #orcamentoForm .op-seg-btn { min-width: 36px; padding: 0 7px; font-size: 12px; }
-  #orcamentoForm .op-seg-hrs { width: 54px; }
+  #orcamentoForm .op-seg-hrs { width: 66px; }
+  #orcamentoForm .op-seg-horas { font-size: 13px; }
 }
 @media print {
   #sioMenuLateral, #sioMenuOverlay { display: none !important; }
@@ -8530,9 +8571,10 @@ button.patio-cont.ativo span{font-weight:700}
   <div id="listaPatio"></div>
  </div>
 </div>
-<div id="modalRecebimento" role="dialog" aria-modal="true" aria-label="Recebimento">
+<div id="modalRecebimento" role="dialog" aria-modal="true" aria-label="Contas a Receber">
  <div class="patio-card">
-  <div class="patio-topo"><div><h2>Recebimento</h2><p>Ordens de Serviço prontas ou entregues aguardando pagamento. Ao receber, o recibo em PDF fica disponível nos recebidos.</p></div><button type="button" class="patio-fechar" onclick="fecharRecebimento()" aria-label="Fechar">&times;</button></div>
+  <div class="patio-topo"><div><h2>Contas a Receber</h2><p>Ordens de Serviço com saldo em aberto — inclusive o sinal na entrada do carro. Ao receber, o recibo em PDF fica disponível nos recebidos.</p></div><button type="button" class="patio-fechar" onclick="fecharRecebimento()" aria-label="Fechar">&times;</button></div>
+  <input type="search" id="buscaRecebimento" class="receb-busca" placeholder="Pesquisar por placa ou nº da OS" aria-label="Pesquisar por placa ou número da OS" oninput="filtrarRecebimento(this.value)">
   <div id="listaRecebimento"></div>
  </div>
 </div>
@@ -8574,6 +8616,7 @@ button.patio-cont.ativo span{font-weight:700}
   return null;
  }
  function salvar(orc){
+  orc.patioForaDoPatio=orc.patioStatus?false:!!orc.patioForaDoPatio;
   orc.retrabalhos=retrabalhosDe(orc);
   orc.patioResponsaveis=responsaveisDe(orc);
   if(typeof orc.patioResponsavel!=='string')orc.patioResponsavel=orc.patioResponsaveis.map(function(r){return r.nome;}).join(', ');
@@ -8773,6 +8816,7 @@ button.patio-cont.ativo span{font-weight:700}
   if(retAtivo)aviso+='\n\nEste carro está em RETRABALHO: o retrabalho continua aberto, com custo e responsáveis guardados, e retoma quando o carro voltar ao pátio.';
   if(!confirm(aviso))return;
   o.patioStatus=null;
+  o.patioForaDoPatio=true;
   o.patioAtualizadoEm=Date.now();
   window._patioRespAberto=null;window._patioRespRetAberto=null;
   salvar(o);abrirPatio();
@@ -8781,7 +8825,15 @@ button.patio-cont.ativo span{font-weight:700}
   var o=pegar(idx);if(!o)return;
   var i=ORDEM.indexOf(o.patioStatus);if(i<0||i>=ORDEM.length-1)return;
   var novo=ORDEM[i+1];
-  if(novo==='entregue'&&!confirm('Marcar o '+(o.veiculo||'veículo')+' como entregue? Ele sai do pátio.'))return;
+  if(novo==='entregue'){
+   var saldo=saldoDe(o);
+   if(saldo>0.005){
+    alert('Este veículo não pode ser liberado ainda: falta receber '+fmtValor(saldo)+' desta OS.\n\nNenhum veículo é liberado sem o pagamento total recebido antes. Quite o saldo em Contas a Receber e depois marque como entregue.');
+    fecharPatio();abrirRecebimento();
+    return;
+   }
+   if(!confirm('Marcar o '+(o.veiculo||'veículo')+' como entregue? Ele sai do pátio.'))return;
+  }
   o.patioStatus=novo;o.patioAtualizadoEm=Date.now();
   if(novo==='entregue'){
    var listaRet=retrabalhosDe(o);
@@ -8833,17 +8885,17 @@ button.patio-cont.ativo span{font-weight:700}
  }
  function osAReceber(){
   if(typeof lerHistorico!=='function')return [];
-  return lerHistorico().filter(function(o){return o&&o.tipoDocumento==='ORDEM DE SERVIÇO'&&(o.patioStatus==='pronto'||o.patioStatus==='entregue')&&saldoDe(o)>0.005;})
+  return lerHistorico().filter(function(o){return o&&o.tipoDocumento==='ORDEM DE SERVIÇO'&&(o.patioStatus==='aguardando'||o.patioStatus==='em_servico'||o.patioStatus==='pronto'||o.patioStatus==='entregue')&&saldoDe(o)>0.005;})
    .sort(function(a,b){return (a.patioAtualizadoEm||0)-(b.patioAtualizadoEm||0);});
  }
- function osRecebidas(){
+ function osRecebidas(semLimite){
   if(typeof lerHistorico!=='function')return [];
   return lerHistorico().filter(function(o){return o&&o.tipoDocumento==='ORDEM DE SERVIÇO'&&lancamentosDe(o).length>0&&saldoDe(o)<=0.005;})
    .sort(function(a,b){var la=lancamentosDe(a),lb=lancamentosDe(b);return ((lb[lb.length-1]&&lb[lb.length-1].data)||0)-((la[la.length-1]&&la[la.length-1].data)||0);})
-   .slice(0,20);
+   .slice(0,semLimite?100000:20);
  }
  // Resumo para o Relatório de Faturamento: recebido (lançamentos cuja data cai no período)
- // e saldo em aberto hoje das OS prontas/entregues (mesma regra da lista "A receber").
+ // e saldo em aberto hoje de todas as OS no pátio/entregues (mesma regra da lista "A receber" de Contas a Receber, sinal incluído).
  window.sioResumoRecebimento=function(ini,fim){
   var iniMs=ini?new Date(ini+'T00:00:00').getTime():-Infinity;
   var fimMs=fim?new Date(fim+'T23:59:59.999').getTime():Infinity;
@@ -8902,11 +8954,29 @@ button.patio-cont.ativo span{font-weight:700}
   });
   return html+'</div>';
  }
+ function normBuscaReceb(v){return String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');}
+ function casaBuscaReceb(o,termo){
+  if(!termo)return true;
+  return normBuscaReceb(o.placa).indexOf(termo)!==-1||normBuscaReceb(o.numOrcamento).indexOf(termo)!==-1;
+ }
+ window.filtrarRecebimento=function(valor){window._buscaRecebimento=valor;abrirRecebimento();};
+ function tituloDiaReceb(dataMs){
+  var d=new Date(dataMs), hoje=new Date(), ontem=new Date();ontem.setDate(hoje.getDate()-1);
+  function mesmoDia(a,b){return a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate();}
+  if(mesmoDia(d,hoje))return 'Hoje';
+  if(mesmoDia(d,ontem))return 'Ontem';
+  return d.toLocaleDateString('pt-BR');
+ }
  window.abrirRecebimento=function(){
-  var pendentes=osAReceber(), recebidas=osRecebidas();
+  var campoBusca=document.getElementById('buscaRecebimento');
+  var buscaBruta=campoBusca?campoBusca.value:(window._buscaRecebimento||'');
+  window._buscaRecebimento=buscaBruta;
+  var termo=normBuscaReceb(buscaBruta);
+  var pendentes=osAReceber().filter(function(o){return casaBuscaReceb(o,termo);});
+  var recebidas=osRecebidas(!!termo).filter(function(o){return casaBuscaReceb(o,termo);});
   var html='<div class="receb-titulo">A receber</div>';
   if(!pendentes.length){
-   html+='<div class="patio-vazio">Nada a receber por aqui. 🎉<br>Quando uma Ordem de Serviço ficar pronta no Pátio, ela aparece nesta lista para receber o pagamento.</div>';
+   html+='<div class="patio-vazio">'+(termo?'Nenhuma conta a receber encontrada para essa placa ou nº de OS.':'Nada a receber por aqui. 🎉<br>Quando uma Ordem de Serviço entrar no Pátio, ela aparece nesta lista — dá para lançar o sinal já na entrada do carro.')+'</div>';
   }else{
    html+=pendentes.map(function(o){
     var suf=sufixoId(o.id);
@@ -8926,10 +8996,16 @@ button.patio-cont.ativo span{font-weight:700}
   }
   html+='<div class="receb-titulo">Recebidos recentes</div>';
   if(!recebidas.length){
-   html+='<div class="patio-vazio">Nenhum pagamento recebido ainda.</div>';
+   html+='<div class="patio-vazio">'+(termo?'Nenhum recebimento encontrado para essa placa ou nº de OS.':'Nenhum pagamento recebido ainda.')+'</div>';
   }else{
+   var diaAtual='';
    html+=recebidas.map(function(o){
-    return '<div class="patio-item pronto">'
+    var lancs=lancamentosDe(o);
+    var dataUlt=(lancs[lancs.length-1]&&lancs[lancs.length-1].data)||0;
+    var titulo=dataUlt?tituloDiaReceb(dataUlt):'Sem data';
+    var cabecalho='';
+    if(titulo!==diaAtual){diaAtual=titulo;cabecalho='<div class="receb-titulo receb-dia">'+escapeHtml(titulo)+'</div>';}
+    return cabecalho+'<div class="patio-item pronto">'
      +'<div class="patio-linha"><span class="patio-veiculo">'+escapeHtml((o.veiculo||'Veículo')+(o.placa?' · '+o.placa:''))+'</span><span class="patio-status pronto">✔ Pago</span></div>'
      +'<div class="patio-dados">'+escapeHtml(o.cliente||'Cliente')+(o.numOrcamento?' · OS nº '+escapeHtml(o.numOrcamento):'')+'</div>'
      +htmlValores(o)
@@ -9034,6 +9110,7 @@ button.patio-cont.ativo span{font-weight:700}
    // Carro tirado do pátio no meio do retrabalho: retoma o MESMO retrabalho,
    // sem criar outro registro e sem perder custo/responsáveis já lançados.
    orc.patioStatus='aguardando';
+   orc.patioForaDoPatio=false;
    orc.patioAtualizadoEm=Date.now();
    if(!orc.patioResponsavel)orc.patioResponsavel='';
    orc.patioResponsaveis=responsaveisDe(orc);
@@ -9050,6 +9127,7 @@ button.patio-cont.ativo span{font-weight:700}
    return;
   }
   orc.patioStatus='aguardando';
+  orc.patioForaDoPatio=false;
   orc.patioAtualizadoEm=Date.now();
   if(!orc.patioResponsavel)orc.patioResponsavel='';
   orc.patioResponsaveis=responsaveisDe(orc);
@@ -9075,6 +9153,7 @@ button.patio-cont.ativo span{font-weight:700}
   }else{
    orc.patioStatus='pronto';
   }
+  orc.patioForaDoPatio=false;
   orc.patioAtualizadoEm=Date.now();
   if(!orc.patioResponsavel)orc.patioResponsavel='';
   orc.patioResponsaveis=responsaveisDe(orc);
