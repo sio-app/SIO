@@ -40,19 +40,31 @@
   .resumo-itens { text-align: left; margin: 16px 0 4px; font-size: 14px; line-height: 1.7; }
   .rodape { text-align: center; font-size: 12px; color: #94a3b8; padding: 14px; }
   .validade { font-size: 12px; color: #b45309; background: #fef3c7; border-radius: 8px; padding: 8px 11px; margin-bottom: 14px; text-align: center; }
+  .assinatura-area { margin-top: 16px; }
+  .assinatura-area label { font-size: 13px; font-weight: 700; color: #334155; display: block; margin-bottom: 6px; }
+  .assinatura-ajuda { font-size: 12px; color: #64748b; margin-bottom: 8px; }
+  #quadroAssinatura { display: block; width: 100%; height: 180px; background: #fff; border: 2px solid #cbd5e1; border-radius: 10px; touch-action: none; cursor: crosshair; }
+  #quadroAssinatura.assinado { border-color: #22C55E; }
+  .assinatura-acoes { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; }
+  .btn-limpar { background: #fff; color: #2563EB; border: 1px solid #bfdbfe; border-radius: 9px; padding: 9px 13px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .assinatura-status { font-size: 12px; color: #b45309; text-align: right; }
+  .assinatura-status.ok { color: #15803d; font-weight: 700; }
+  .assinante-nome { margin-top: 13px; }
+  .assinante-nome input { width: 100%; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; font-size: 15px; font-family: inherit; text-transform: uppercase; }
+  .assinatura-registrada { max-width: 320px; width: 100%; margin: 10px auto 4px; display: block; background: #fff; border-bottom: 1px solid #94a3b8; }
 </style>
 </head>
 <body>
 <div class="cartao">
   <div class="topo">
     <div class="oficina" id="oficinaNome">Orçamento</div>
-    <div class="sub">Orçamento para aprovação</div>
+    <div class="sub" id="subTitulo">Orçamento para aprovação</div>
   </div>
   <div class="corpo" id="conteudo">
     <div class="aviso"><div class="texto">Carregando orçamento...</div></div>
   </div>
 </div>
-<div class="rodape">Aprovação registrada com data e hora · SIO</div>
+<div class="rodape">Aceite assinado na tela, registrado com data e hora · SIO</div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
@@ -101,20 +113,98 @@ function msDe(v) {
 
 let dados = null;
 let marcados = [];
+function ehComplemento() {
+  return /COMPLEMENTO/i.test(String((dados && dados.numeroOrcamento) || ''));
+}
+function rotuloDoc() { return ehComplemento() ? 'Complemento do orçamento' : 'Orçamento'; }
 
 function totalMarcado() {
   return Math.round((dados.itens || []).reduce(function(s, item, i) {
     return s + (marcados[i] ? (Number(item.valor) || 0) : 0);
   }, 0) * 100) / 100;
 }
+let assinaturaDesenhada = false;
+let assinaturaPontos = [];
+let assinaturaDistancia = 0;
+function nomeAssinante() {
+  const el = document.getElementById('assinanteNome');
+  return el ? el.value.trim().replace(/\s+/g, ' ').slice(0, 120) : '';
+}
 function atualizarTotal() {
   const el = document.getElementById('totalAprovado');
   if (el) el.textContent = moeda(totalMarcado());
   const btn = document.getElementById('btnAutorizar');
-  if (btn) btn.disabled = !marcados.some(Boolean);
+  const status = document.getElementById('assinaturaStatus');
+  const pronto = marcados.some(Boolean) && assinaturaDesenhada && nomeAssinante().length >= 2;
+  if (btn) btn.disabled = !pronto;
+  if (status) {
+    if (!marcados.some(Boolean)) { status.textContent = 'Marque ao menos um item.'; status.className = 'assinatura-status'; }
+    else if (!assinaturaDesenhada) { status.textContent = 'Assine no quadro para autorizar.'; status.className = 'assinatura-status'; }
+    else if (nomeAssinante().length < 2) { status.textContent = 'Informe o nome de quem está assinando.'; status.className = 'assinatura-status'; }
+    else { status.textContent = 'Assinatura pronta.'; status.className = 'assinatura-status ok'; }
+  }
+}
+function prepararQuadroAssinatura() {
+  const quadro = document.getElementById('quadroAssinatura');
+  if (!quadro) return;
+  const ctx = quadro.getContext('2d');
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 5;
+  let desenhando = false, ultimo = null;
+  function posicao(ev) {
+    const r = quadro.getBoundingClientRect();
+    return { x: (ev.clientX - r.left) * quadro.width / r.width, y: (ev.clientY - r.top) * quadro.height / r.height };
+  }
+  quadro.addEventListener('pointerdown', function(ev) {
+    ev.preventDefault(); quadro.setPointerCapture(ev.pointerId);
+    desenhando = true; ultimo = posicao(ev); assinaturaPontos.push(ultimo);
+    ctx.beginPath(); ctx.moveTo(ultimo.x, ultimo.y); ctx.lineTo(ultimo.x + 0.1, ultimo.y + 0.1); ctx.stroke();
+  });
+  quadro.addEventListener('pointermove', function(ev) {
+    if (!desenhando) return;
+    ev.preventDefault();
+    const p = posicao(ev);
+    assinaturaDistancia += Math.hypot(p.x - ultimo.x, p.y - ultimo.y);
+    ctx.beginPath(); ctx.moveTo(ultimo.x, ultimo.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+    ultimo = p; assinaturaPontos.push(p);
+    if (assinaturaDistancia > 60 && !assinaturaDesenhada) {
+      assinaturaDesenhada = true; quadro.classList.add('assinado'); atualizarTotal();
+    }
+  });
+  function parar() { desenhando = false; ultimo = null; atualizarTotal(); }
+  quadro.addEventListener('pointerup', parar);
+  quadro.addEventListener('pointercancel', parar);
+  document.getElementById('btnLimparAssinatura').addEventListener('click', function() {
+    ctx.clearRect(0, 0, quadro.width, quadro.height);
+    assinaturaDesenhada = false; assinaturaPontos = []; assinaturaDistancia = 0;
+    quadro.classList.remove('assinado'); atualizarTotal();
+  });
+  document.getElementById('assinanteNome').addEventListener('input', atualizarTotal);
+}
+function exportarAssinatura() {
+  const quadro = document.getElementById('quadroAssinatura');
+  if (!quadro || !assinaturaDesenhada || !assinaturaPontos.length) return null;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  assinaturaPontos.forEach(function(p) {
+    minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
+  });
+  const margem = 24;
+  minX = Math.max(0, minX - margem); minY = Math.max(0, minY - margem);
+  maxX = Math.min(quadro.width, maxX + margem); maxY = Math.min(quadro.height, maxY + margem);
+  const larguraOrig = Math.max(40, maxX - minX), alturaOrig = Math.max(30, maxY - minY);
+  const escala = Math.min(1, 600 / larguraOrig, 220 / alturaOrig);
+  const saida = document.createElement('canvas');
+  saida.width = Math.max(40, Math.round(larguraOrig * escala));
+  saida.height = Math.max(30, Math.round(alturaOrig * escala));
+  saida.getContext('2d').drawImage(quadro, minX, minY, larguraOrig, alturaOrig, 0, 0, saida.width, saida.height);
+  const png = saida.toDataURL('image/png');
+  return png.length <= 150000 ? png : null;
 }
 function desenharFormulario() {
   document.getElementById('oficinaNome').textContent = dados.oficinaNome || 'Orçamento';
+  document.getElementById('subTitulo').textContent = ehComplemento()
+    ? 'Complemento do orçamento para aprovação'
+    : 'Orçamento para aprovação';
   marcados = (dados.itens || []).map(function() { return true; });
   let html = '<div class="dados">' +
     (dados.clienteNome ? 'Cliente: <b>' + esc(dados.clienteNome) + '</b><br>' : '') +
@@ -122,7 +212,9 @@ function desenharFormulario() {
     (dados.placa ? ' · Placa <b>' + esc(dados.placa) + '</b>' : '') +
     (dados.numeroOrcamento ? '<br>Orçamento Nº <b>' + esc(dados.numeroOrcamento) + '</b>' : '') +
     '</div>' +
-    '<div class="validade">Confira os itens e autorize os serviços que deseja. Este link vale por 24 horas.</div>';
+    '<div class="validade">' + (ehComplemento()
+      ? 'Este link é só do complemento: confira os itens novos ou o aumento e autorize. O que você já aprovou continua valendo. Este link vale por 24 horas.'
+      : 'Confira os itens e autorize os serviços que deseja. Este link vale por 24 horas.') + '</div>';
   (dados.itens || []).forEach(function(item, i) {
     html += '<div class="item marcado" data-i="' + i + '">' +
       '<div class="caixa">✓</div>' +
@@ -130,8 +222,16 @@ function desenharFormulario() {
       (item.operacoes ? '<div class="ops">' + esc(item.operacoes) + '</div>' : '') + '</div>' +
       '<div class="valor">' + moeda(item.valor) + '</div></div>';
   });
+  assinaturaDesenhada = false; assinaturaPontos = []; assinaturaDistancia = 0;
   html += '<div class="total-linha"><span class="rotulo">Total autorizado</span><span class="total" id="totalAprovado">' + moeda(totalMarcado()) + '</span></div>' +
-    '<button class="btn btn-autorizar" id="btnAutorizar">Autorizar serviços</button>' +
+    '<div class="assinatura-area"><label for="quadroAssinatura">Sua assinatura *</label>' +
+    '<div class="assinatura-ajuda">Assine com o dedo dentro do quadro para autorizar. No computador, assine com o mouse.</div>' +
+    '<canvas id="quadroAssinatura" width="1000" height="360" aria-label="Quadro para assinar com o dedo"></canvas>' +
+    '<div class="assinatura-acoes"><button type="button" class="btn-limpar" id="btnLimparAssinatura">Limpar e refazer</button>' +
+    '<span class="assinatura-status" id="assinaturaStatus">Assine no quadro para autorizar.</span></div>' +
+    '<div class="assinante-nome"><label for="assinanteNome">Nome de quem está assinando *</label>' +
+    '<input id="assinanteNome" maxlength="120" autocomplete="name" value="' + esc(dados.clienteNome || '') + '"></div></div>' +
+    '<button class="btn btn-autorizar" id="btnAutorizar" disabled>Autorizar e assinar</button>' +
     '<button class="btn btn-recusar" id="btnRecusar">Não autorizar</button>' +
     '<div class="motivo" id="areaMotivo"><label for="motivoRecusa">Quer contar o motivo? (opcional)</label>' +
     '<textarea id="motivoRecusa" maxlength="500" placeholder="Ex.: vou pensar, achei caro, farei só parte depois..."></textarea>' +
@@ -146,6 +246,7 @@ function desenharFormulario() {
       atualizarTotal();
     });
   });
+  prepararQuadroAssinatura();
   document.getElementById('btnAutorizar').addEventListener('click', autorizar);
   document.getElementById('btnRecusar').addEventListener('click', function() {
     document.getElementById('areaMotivo').style.display = 'block';
@@ -161,7 +262,18 @@ async function responder(campos, tituloOk, textoOk) {
   if (btnA) btnA.disabled = true;
   if (btnR) btnR.disabled = true;
   try {
-    await updateDoc(doc(db, 'aprovacoes', token), campos);
+    try {
+      await updateDoc(doc(db, 'aprovacoes', token), campos);
+    } catch (e1) {
+      // Transição: se as regras novas (com assinatura) ainda não foram
+      // publicadas, a regra antiga rejeita os campos novos. Nesse caso
+      // registra sem eles para o link não quebrar; depois da publicação
+      // das regras, a assinatura entra na primeira tentativa.
+      if (!('assinatura' in campos)) throw e1;
+      const semAssinatura = Object.assign({}, campos);
+      delete semAssinatura.assinatura; delete semAssinatura.assinanteNome;
+      await updateDoc(doc(db, 'aprovacoes', token), semAssinatura);
+    }
     aviso(tituloOk, textoOk, campos.status === 'aprovado');
   } catch (e) {
     console.error(e);
@@ -169,20 +281,30 @@ async function responder(campos, tituloOk, textoOk) {
   }
 }
 function autorizar() {
+  const assinatura = exportarAssinatura();
+  const nome = nomeAssinante();
+  if (!assinatura || nome.length < 2) {
+    alert('Para autorizar, assine no quadro e confirme o nome de quem está assinando.');
+    atualizarTotal();
+    return;
+  }
   const itens = (dados.itens || []).map(function(item, i) {
     return { descricao: String(item.descricao || ''), valor: Number(item.valor) || 0, aprovado: !!marcados[i] };
   });
   const total = totalMarcado();
   const aprovados = itens.filter(function(i) { return i.aprovado; });
   const lista = aprovados.map(function(i) { return '• ' + esc(i.descricao) + ' — ' + moeda(i.valor); }).join('<br>');
+  if (!confirm('Autorizar ' + aprovados.length + ' item(ns), total de ' + moeda(total) + ', assinado por ' + nome + '?')) return;
   responder({
     status: 'aprovado',
     respondidoEm: serverTimestamp(),
     itensAprovados: itens,
     totalAprovado: total,
-    motivoRecusa: null
+    motivoRecusa: null,
+    assinatura: assinatura,
+    assinanteNome: nome
   }, 'Autorização registrada',
-    'Obrigado! Sua autorização foi registrada agora, com data e hora, e a oficina já pode ver o aceite.' +
+    'Obrigado! Sua autorização assinada foi registrada agora, com data e hora, e a oficina já pode ver o aceite.' +
     '<div class="resumo-itens"><b>Serviços autorizados:</b><br>' + lista + '<br><b>Total autorizado: ' + moeda(total) + '</b></div>');
 }
 function recusar() {
@@ -194,7 +316,9 @@ function recusar() {
       return { descricao: String(item.descricao || ''), valor: Number(item.valor) || 0, aprovado: false };
     }),
     totalAprovado: 0,
-    motivoRecusa: motivo || null
+    motivoRecusa: motivo || null,
+    assinatura: null,
+    assinanteNome: null
   }, 'Resposta registrada',
     'Você não autorizou este orçamento. A oficina foi avisada' + (motivo ? ' e recebeu o seu motivo.' : '.') +
     '<br>Se mudar de ideia, fale com a oficina para receber um novo link.');
@@ -218,12 +342,14 @@ async function iniciar() {
     } else if (dados.status === 'aprovado') {
       const itens = Array.isArray(dados.itensAprovados) ? dados.itensAprovados.filter(function(i) { return i.aprovado; }) : [];
       const lista = itens.map(function(i) { return '• ' + esc(i.descricao) + ' — ' + moeda(i.valor); }).join('<br>');
-      aviso('Orçamento já autorizado',
-        'Este orçamento já foi autorizado' + (msDe(dados.respondidoEm) ? ' em ' + dataHora(msDe(dados.respondidoEm)) : '') + '.' +
-        (lista ? '<div class="resumo-itens"><b>Serviços autorizados:</b><br>' + lista + '<br><b>Total autorizado: ' + moeda(dados.totalAprovado) + '</b></div>' : ''), true);
+      aviso(rotuloDoc() + ' já autorizado',
+        'Este ' + (ehComplemento() ? 'complemento' : 'orçamento') + ' já foi autorizado' + (msDe(dados.respondidoEm) ? ' em ' + dataHora(msDe(dados.respondidoEm)) : '') + '.' +
+        (lista ? '<div class="resumo-itens"><b>Serviços autorizados:</b><br>' + lista + '<br><b>Total autorizado: ' + moeda(dados.totalAprovado) + '</b></div>' : '') +
+        (typeof dados.assinatura === 'string' && dados.assinatura.indexOf('data:image/png;base64,') === 0
+          ? '<img class="assinatura-registrada" src="' + dados.assinatura + '" alt="Assinatura registrada"><div>Assinado por <b>' + esc(dados.assinanteNome || '') + '</b></div>' : ''), true);
     } else if (dados.status === 'recusado') {
-      aviso('Orçamento não autorizado',
-        'Este orçamento já foi respondido como não autorizado' + (msDe(dados.respondidoEm) ? ' em ' + dataHora(msDe(dados.respondidoEm)) : '') +
+      aviso(rotuloDoc() + ' não autorizado',
+        'Este ' + (ehComplemento() ? 'complemento' : 'orçamento') + ' já foi respondido como não autorizado' + (msDe(dados.respondidoEm) ? ' em ' + dataHora(msDe(dados.respondidoEm)) : '') +
         '.<br>Se mudar de ideia, fale com a oficina para receber um novo link.', false);
     } else if (dados.status !== 'pendente' || (expira && Date.now() > expira)) {
       aviso('Link expirado', 'Este link de aprovação venceu (validade de 24 horas).<br>Peça um novo link à oficina.', false);
