@@ -1591,6 +1591,8 @@
         .historico-aprovacao-lista { font-size: 13px; color: #334155; line-height: 1.65; margin-top: 8px; }
         .historico-aprovacao-lista b { color: #1e293b; }
         .historico-aprovacao-assinatura { height: 44px; max-width: 190px; background: #fff; border: 1px solid #bbf7d0; border-radius: 6px; cursor: zoom-in; vertical-align: middle; margin-right: 8px; }
+        .historico-aprovacao-destaque { background: #eff6ff; border-color: #2563EB; border-left-color: #2563EB; box-shadow: 0 0 0 2px rgba(37,99,235,.18); }
+        .historico-aprovacao-retorno-tag { background: #2563EB; color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .04em; border-radius: 999px; padding: 2px 8px; vertical-align: 2px; white-space: nowrap; }
 
         /* ---- Campos ---- */
         #orcamentoForm label,
@@ -4059,7 +4061,16 @@ body.sio-menu-aberto{overflow:hidden}
             complemento_reenvio: 'Complemento + item para reavaliação'
         }[tipo] || 'Envio de aprovação';
     }
-    function abrirHistoricoAprovacoes(id) {
+    // Número do envio (1, 2, 3...) na mesma ordem do histórico, para o
+    // retorno clicado na aba Aprovações ser o mesmo número aqui.
+    function numeroEnvioAprovacao(orc, token, enviadaEm) {
+        const lista = historicoAprovacoes(orc);
+        let i = token ? lista.findIndex(r => r.token && r.token === token) : -1;
+        if (i < 0 && enviadaEm) i = lista.findIndex(r => r.enviadaEm && Number(r.enviadaEm) === Number(enviadaEm));
+        return i >= 0 ? i + 1 : null;
+    }
+    window.numeroEnvioAprovacao = numeroEnvioAprovacao;
+    function abrirHistoricoAprovacoes(id, envioDestaque) {
         const orc = (id !== undefined && id !== null)
             ? (lerHistorico().find(o => o.id == id) || null)
             : registroAtualAprovacao();
@@ -4093,9 +4104,12 @@ body.sio-menu-aberto{overflow:hidden}
         if (!lista.length) html += '<div class="historico-aprovacao-lista">Ainda não há envios de aprovação neste orçamento.</div>';
         lista.forEach(function(r, idx) {
             const st = statusComplementoEfetivo(r) || r.status;
-            html += '<div class="historico-aprovacao-item"><h3>Envio ' + (idx + 1) + ' — '
+            const destacado = Number(envioDestaque) === idx + 1;
+            html += '<div class="historico-aprovacao-item' + (destacado ? ' historico-aprovacao-destaque' : '')
+                + '" data-envio-historico="' + (idx + 1) + '"><h3>Envio ' + (idx + 1) + ' — '
                 + escapeHtml(rotuloTipoHistorico(r.tipo))
-                + ' · <span style="color:' + (corStatus[st] || '#334155') + ';">' + escapeHtml(rotuloStatus[st] || st || '') + '</span></h3>'
+                + ' · <span style="color:' + (corStatus[st] || '#334155') + ';">' + escapeHtml(rotuloStatus[st] || st || '') + '</span>'
+                + (destacado ? ' <span class="historico-aprovacao-retorno-tag">retorno aberto</span>' : '') + '</h3>'
                 + '<div class="historico-aprovacao-meta">Link enviado em ' + escapeHtml(dataHoraAprovacao(r.enviadaEm) || '—')
                 + (r.respondidaEm ? ' · respondido em ' + escapeHtml(dataHoraAprovacao(r.respondidaEm)) : '')
                 + (!r.respondidaEm && r.expiraEm ? ' · válido até ' + escapeHtml(dataHoraAprovacao(r.expiraEm)) : '')
@@ -4143,6 +4157,10 @@ body.sio-menu-aberto{overflow:hidden}
         caixa.appendChild(fechar);
         fundo.appendChild(caixa);
         document.body.appendChild(fundo);
+        if (envioDestaque) {
+            const alvo = caixa.querySelector('[data-envio-historico="' + Number(envioDestaque) + '"]');
+            if (alvo) setTimeout(function() { alvo.scrollIntoView({ block: 'center' }); }, 60);
+        }
         caixa.querySelectorAll('[data-assinatura-historico]').forEach(function(img) {
             img.addEventListener('click', function() {
                 const r = lista[Number(img.dataset.assinaturaHistorico)];
@@ -9920,9 +9938,6 @@ button.patio-cont.ativo span{font-weight:700}
 .patio-item.recusado{box-shadow:inset 4px 0 #dc2626,0 1px 3px rgba(15,23,42,.05)}
 .patio-status.recusado{background:#fee2e2;color:#b91c1c}
 .aprovacoes-card{cursor:pointer}
-.aprovacoes-nova{background:#dc2626;color:#fff;font-size:10px;font-weight:800;letter-spacing:.05em;border-radius:999px;padding:2px 8px;vertical-align:2px}
-.aprovacoes-filtros{overflow-x:auto}
-.aprovacoes-filtros .patio-cont{flex:1 0 auto;padding:9px 10px}
 .receb-dia{margin-top:18px;color:#334155}
 .receb-titulo{margin:22px 2px 0;color:#64748b;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 .patio-resp{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid #f1f5f9;font-size:13px;color:#475569}
@@ -10759,26 +10774,25 @@ button.patio-cont.ativo span{font-weight:700}
 </script>
 <div id="modalAprovacoes" role="dialog" aria-modal="true" aria-label="Aprovações">
  <div class="patio-card">
-  <div class="patio-topo"><div><h2>Aprovações</h2><p>Orçamentos enviados para aprovação do cliente: aguardando, aprovados, recusados e expirados. Toque num card para abrir o orçamento.</p></div><button type="button" class="patio-fechar" onclick="fecharAprovacoes()" aria-label="Fechar">&times;</button></div>
-  <input type="search" id="buscaAprovacoes" class="receb-busca" placeholder="Pesquisar por placa ou nº do orçamento" aria-label="Pesquisar por placa ou número do orçamento" oninput="filtrarAprovacoes(this.value)">
-  <div id="aprovacoesFiltros"></div>
+  <div class="patio-topo"><div><h2>Aprovações</h2><p>Retornos de aprovação que chegaram e ainda não foram abertos. Toque num retorno para ver no histórico quais peças foram aprovadas ou recusadas; depois de aberto, ele sai desta lista.</p></div><button type="button" class="patio-fechar" onclick="fecharAprovacoes()" aria-label="Fechar">&times;</button></div>
   <div id="listaAprovacoes"></div>
  </div>
 </div>
 <script>
 (function(){
- // ===== Área de Aprovações (retorno dos links de autorização) =====
- // Decisões (recomendações da proposta, 2026-12-19): contador = respostas
- // novas não vistas (zera ao abrir a tela); aprovados/recusados/expirados
- // visíveis por 30 dias, inclusive aprovado que já virou OS (correção
- // 2026-12-20: Igor notou que aprovado de OS não aparecia na aba);
- // descoberta de resposta consultando a nuvem só dos links aguardando ao
- // abrir menu/tela (1 leitura por link aguardando), sem escuta permanente.
- var DIA=24*60*60*1000;
- var ROTULO={aguardando:'Aguardando',aprovado:'Aprovado',recusado:'Recusado',expirado:'Expirado'};
- var CLASSE={aguardando:'aguardando',aprovado:'pronto',recusado:'recusado',expirado:'entregue'};
- var FILTROS=[['todos','Todos'],['aguardando','Aguardando'],['aprovado','Aprovados'],['recusado','Recusados'],['expirado','Expirados']];
- var ICO_P='<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto"><rect x="2" y="2" width="20" height="20" rx="5" fill="#2563EB"/><text x="12" y="17.5" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#fff">P</text></svg>';
+ // ===== Aprovações: caixa de retornos não lidos (2026-12-20) =====
+ // Conceito definido por Igor: a aba serve só para lembrar a oficina de
+ // verificar um retorno que chegou. Sem filtros e sem lista permanente:
+ // só entram retornos respondidos (aprovado ou recusado) ainda não
+ // abertos. Aguardando resposta não é retorno e não aparece; link
+ // expirado sem resposta também não vira retorno. Tocar num retorno abre
+ // o Histórico de aprovações com aquele envio destacado e o retorno some
+ // da lista (visto sincronizado no espelho do orçamento). O registro
+ // completo fica para sempre no histórico do orçamento/OS. Descoberta de
+ // resposta consultando a nuvem só dos links aguardando ao abrir
+ // menu/aba (1 leitura por link aguardando), sem escuta permanente.
+ var ROTULO={aprovado:'Aprovado',recusado:'Recusado'};
+ var CLASSE={aprovado:'pronto',recusado:'recusado'};
  function fmt(v){return (Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
  function dh(ms){if(!ms)return '';var d=new Date(Number(ms));function p(x){return String(x).padStart(2,'0');}return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()+' às '+p(d.getHours())+'h'+p(d.getMinutes());}
  function somaItens(itens){return (Array.isArray(itens)?itens:[]).reduce(function(s,i){return s+((i&&i.valorAdicional!==null&&i.valorAdicional!==undefined)?(Number(i.valorAdicional)||0):(Number(i&&i.valor)||0));},0);}
@@ -10786,23 +10800,18 @@ button.patio-cont.ativo span{font-weight:700}
   if(status==='pendente')return (expiraEm&&Date.now()>Number(expiraEm))?'expirado':'aguardando';
   return status||null;
  }
- function naoVista(e){
-  if(e.estado!=='aprovado'&&e.estado!=='recusado'&&e.estado!=='expirado')return false;
-  var quando=e.estado==='expirado'?e.expiraEm:e.respondidaEm;
-  return !e.vistaEm||(quando&&Number(e.vistaEm)<Number(quando));
+ function naoLido(e){
+  if(e.estado!=='aprovado'&&e.estado!=='recusado')return false;
+  return !e.vistaEm||(e.respondidaEm&&Number(e.vistaEm)<Number(e.respondidaEm));
  }
- function dentro30(e){
-  if(e.estado==='aguardando')return true;
-  var quando=e.estado==='expirado'?e.expiraEm:e.respondidaEm;
-  if(!quando)return true;
-  return Date.now()-Number(quando)<=30*DIA;
+ function numeroEnvio(o,token,enviadaEm){
+  return (typeof numeroEnvioAprovacao==='function')?numeroEnvioAprovacao(o,token,enviadaEm):null;
  }
  function entradas(){
   if(typeof lerHistorico!=='function')return [];
   var lista=[];
   lerHistorico().forEach(function(o){
    if(!o||o.excluido)return;
-   var ehOS=o.tipoDocumento==='ORDEM DE SERVIÇO';
    if(o.aprovacaoStatus&&o.aprovacaoStatus!=='cancelado'){
     var st=estadoEfetivo(o.aprovacaoStatus,o.aprovacaoExpiraEm);
     var itens=Array.isArray(o.aprovacaoItens)?o.aprovacaoItens:[];
@@ -10810,9 +10819,10 @@ button.patio-cont.ativo span{font-weight:700}
      enviadaEm:o.aprovacaoEnviadaEm||null,expiraEm:o.aprovacaoExpiraEm||null,
      respondidaEm:o.aprovacaoRespondidaEm||null,vistaEm:o.aprovacaoVistaEm||null,
      motivo:o.aprovacaoMotivoRecusa||null,
-     assinadoPor:st==='aprovado'?(o.aprovacaoAssinanteNome||null):null,
-     valor:st==='aprovado'&&o.aprovacaoTotal!==null&&o.aprovacaoTotal!==undefined?Number(o.aprovacaoTotal):(Number(o.totalNum)||somaItens(itens)),
-     itensTotal:itens.length,itensAprovados:itens.filter(function(i){return i&&i.aprovado;}).length});
+     assinadoPor:o.aprovacaoAssinanteNome||null,
+     valor:st==='aprovado'&&o.aprovacaoTotal!==null&&o.aprovacaoTotal!==undefined?Number(o.aprovacaoTotal):(somaItens(itens)||Number(o.totalNum)||0),
+     itensTotal:itens.length,itensAprovados:itens.filter(function(i){return i&&i.aprovado;}).length,
+     numero:numeroEnvio(o,o.aprovacaoToken||null,o.aprovacaoEnviadaEm||null)});
    }
    (Array.isArray(o.aprovacaoComplementos)?o.aprovacaoComplementos:[]).forEach(function(r,idx){
     if(!r||!r.status||r.status==='cancelado')return;
@@ -10824,37 +10834,22 @@ button.patio-cont.ativo span{font-weight:700}
      enviadaEm:r.enviadaEm||null,expiraEm:r.expiraEm||null,
      respondidaEm:r.respondidaEm||null,vistaEm:r.vistaEm||null,
      motivo:r.motivoRecusa||null,
-     assinadoPor:st2==='aprovado'?(r.assinanteNome||null):null,
+     assinadoPor:r.assinanteNome||null,
      valor:st2==='aprovado'&&r.total!==null&&r.total!==undefined?Number(r.total):somaItens(itens2),
-     itensTotal:itens2.length,itensAprovados:itens2.filter(function(i){return i&&i.aprovado;}).length});
+     itensTotal:itens2.length,itensAprovados:itens2.filter(function(i){return i&&i.aprovado;}).length,
+     numero:numeroEnvio(o,r.token||null,r.enviadaEm||null)});
    });
-  });
-  lista=lista.filter(dentro30);
-  lista.forEach(function(e){e.nova=naoVista(e);});
-  lista.sort(function(a,b){
-   if(a.nova!==b.nova)return a.nova?-1:1;
-   if(a.estado==='aguardando'&&b.estado==='aguardando')return (a.expiraEm||0)-(b.expiraEm||0);
-   if(a.estado==='aguardando')return -1;
-   if(b.estado==='aguardando')return 1;
-   return (b.respondidaEm||b.expiraEm||b.enviadaEm||0)-(a.respondidaEm||a.expiraEm||a.enviadaEm||0);
   });
   return lista;
  }
- function normBusca(v){return String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');}
- function casaBusca(o,termo){
-  if(!termo)return true;
-  return normBusca(o.placa).indexOf(termo)!==-1||normBusca(o.numOrcamento).indexOf(termo)!==-1;
- }
- function tempoRestante(expiraEm){
-  var ms=Number(expiraEm)-Date.now();
-  if(ms<=0)return 'expirado';
-  var min=Math.floor(ms/60000),h=Math.floor(min/60),m=min%60;
-  if(h>0)return 'faltam '+h+'h'+String(m).padStart(2,'0');
-  return 'faltam '+m+' min';
+ function retornosNaoLidos(){
+  return entradas().filter(naoLido).sort(function(a,b){
+   return (b.respondidaEm||b.enviadaEm||0)-(a.respondidaEm||a.enviadaEm||0);
+  });
  }
  window.atualizarBadgeAprovacoes=function(){
   var b=document.getElementById('badgeAprovacoes');if(!b)return;
-  var n=entradas().filter(function(e){return e.nova;}).length;
+  var n=retornosNaoLidos().length;
   b.textContent=n;b.style.display=n>0?'':'none';
  };
  var consultando=false,ultimaConsulta=0;
@@ -10862,7 +10857,7 @@ button.patio-cont.ativo span{font-weight:700}
   if(consultando||!window.firebaseDb)return;
   if(Date.now()-ultimaConsulta<20000)return;
   var aguardando=entradas().filter(function(e){return e.estado==='aguardando'&&e.token;});
-  if(!aguardando.length){ultimaConsulta=Date.now();return;}
+  if(!aguardando.length){ultimaConsulta=Date.now();atualizarBadgeAprovacoes();return;}
   consultando=true;
   try{
    var fs=await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
@@ -10882,110 +10877,66 @@ button.patio-cont.ativo span{font-weight:700}
   consultando=false;ultimaConsulta=Date.now();
   atualizarBadgeAprovacoes();
   var modal=document.getElementById('modalAprovacoes');
-  if(modal&&modal.style.display==='block')renderAprovacoes(false);
+  if(modal&&modal.style.display==='block')renderAprovacoes();
  }
  window.consultarAprovacoesAguardando=consultarAguardando;
- function marcarVistas(){
-  var hist=lerHistorico(),mudou=false,agora=Date.now();
+ function marcarRetornoLido(id,complemento,indice){
+  var hist=lerHistorico(),agora=Date.now(),mudou=false;
   hist.forEach(function(o){
-   if(!o||o.excluido)return;
-   var st=estadoEfetivo(o.aprovacaoStatus,o.aprovacaoExpiraEm);
-   if((st==='aprovado'||st==='recusado'||st==='expirado')&&naoVista({estado:st,respondidaEm:o.aprovacaoRespondidaEm,expiraEm:o.aprovacaoExpiraEm,vistaEm:o.aprovacaoVistaEm})){
-    o.aprovacaoVistaEm=agora;o.atualizadoEm=agora;mudou=true;
+   if(!o||o.id!=id)return;
+   if(!complemento){o.aprovacaoVistaEm=agora;mudou=true;}
+   else if(Array.isArray(o.aprovacaoComplementos)&&o.aprovacaoComplementos[indice]){
+    o.aprovacaoComplementos[indice].vistaEm=agora;mudou=true;
+   }
+   if(mudou){
+    o.atualizadoEm=agora;
     if(window.usuarioFirebaseId&&window.firebaseDb&&typeof agendarEnvioOrcamentoNuvem==='function')agendarEnvioOrcamentoNuvem(o,false);
    }
-   (Array.isArray(o.aprovacaoComplementos)?o.aprovacaoComplementos:[]).forEach(function(r){
-    if(!r)return;
-    var st2=estadoEfetivo(r.status,r.expiraEm);
-    if((st2==='aprovado'||st2==='recusado'||st2==='expirado')&&naoVista({estado:st2,respondidaEm:r.respondidaEm,expiraEm:r.expiraEm,vistaEm:r.vistaEm})){
-     r.vistaEm=agora;o.atualizadoEm=agora;mudou=true;
-     if(window.usuarioFirebaseId&&window.firebaseDb&&typeof agendarEnvioOrcamentoNuvem==='function')agendarEnvioOrcamentoNuvem(o,false);
-    }
-   });
   });
   if(mudou)salvarHistorico(hist);
+  atualizarBadgeAprovacoes();
+ }
+ function rotuloTipoRetorno(e){
+  if(!e.complemento)return 'Orçamento original';
+  if(e.tipoComplemento==='misto')return 'Complemento e reavaliação';
+  if(e.tipoComplemento==='reenvio')return 'Reavaliação';
+  return 'Complemento';
  }
  function htmlCard(e){
-  var o=e.orc,ehOS=o.tipoDocumento==='ORDEM DE SERVIÇO';
-  var detalhe='';
-  if(e.estado==='aguardando')detalhe='Link enviado em '+dh(e.enviadaEm)+' · '+tempoRestante(e.expiraEm)+' das 24 horas';
-  else if(e.estado==='aprovado')detalhe='Aprovado em '+dh(e.respondidaEm)+(e.itensTotal?' · '+e.itensAprovados+' de '+e.itensTotal+' itens':'')+' · autorizado '+fmt(e.valor)+(e.assinadoPor?' · assinado por '+escapeHtml(e.assinadoPor):'');
-  else if(e.estado==='recusado')detalhe='Recusado em '+dh(e.respondidaEm)+(e.motivo?' · Motivo: '+escapeHtml(e.motivo):'');
-  else if(e.estado==='expirado')detalhe='Link expirado sem resposta (validade de 24 horas)';
-  var acoes='<button type="button" class="patio-whats" onclick="event.stopPropagation();abrirHistoricoAprovacoes(\''+o.id+'\')">Histórico de aprovações</button>';
-  if(e.estado==='aguardando'&&e.token)acoes+='<button type="button" class="patio-whats" onclick="event.stopPropagation();aprovacoesReenviarWhatsApp(\''+o.id+'\','+(e.complemento?'true':'false')+','+e.indice+')">Reenviar no WhatsApp</button>';
-  else if(e.estado==='expirado'&&(!ehOS||e.complemento))acoes+='<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-primary" onclick="event.stopPropagation();aprovacoesNovoLink(\''+o.id+'\','+(e.complemento?'true':'false')+')">Enviar novo link</button></div>';
-  else if(e.estado==='aprovado'&&!e.complemento&&!ehOS)acoes+='<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-soft" onclick="event.stopPropagation();aprovacoesVirarOS(\''+o.id+'\')">'+ICO_P+' Virar OS e enviar ao Pátio</button></div>';
-  return '<div class="patio-item '+CLASSE[e.estado]+' aprovacoes-card" onclick="aprovacoesAbrirOrcamento(\''+o.id+'\')" role="button" tabindex="0">'
-   +'<div class="patio-linha"><span class="patio-veiculo">'+escapeHtml((o.veiculo||'Veículo')+(o.placa?' · '+o.placa:''))+(e.complemento?(e.tipoComplemento==='misto'?' — Complemento e reavaliação':(e.tipoComplemento==='reenvio'?' — Reavaliação':' — Complemento')):'')+(e.nova?' <span class="aprovacoes-nova">Nova</span>':'')+'</span><span class="patio-status '+CLASSE[e.estado]+'">'+ROTULO[e.estado]+'</span></div>'
-   +'<div class="patio-dados">'+escapeHtml(o.cliente||'Cliente')+(o.numOrcamento?' · Orçamento nº '+escapeHtml(o.numOrcamento):'')+' · '+fmt(e.valor)+(e.complemento?(e.tipoComplemento==='aumento'?' de aumento':(e.tipoComplemento==='reenvio'?' para reavaliar':(e.tipoComplemento==='misto'?' de complemento e reavaliação':' total do complemento'))):'')+'</div>'
+  var o=e.orc;
+  var detalhe=(e.estado==='aprovado'
+    ? 'Autorizado '+fmt(e.valor)+(e.itensTotal?' · '+e.itensAprovados+' de '+e.itensTotal+' itens':'')
+    : 'Valor recusado '+fmt(e.valor)+(e.motivo?' · Motivo: '+escapeHtml(e.motivo):''))
+   +(e.assinadoPor?' · assinado por '+escapeHtml(e.assinadoPor):'')
+   +(e.respondidaEm?' · chegou em '+dh(e.respondidaEm):'');
+  return '<div class="patio-item '+CLASSE[e.estado]+' aprovacoes-card" onclick="aprovacoesAbrirRetorno(\''+o.id+'\','+(e.complemento?'true':'false')+','+e.indice+','+(e.numero||'null')+')" role="button" tabindex="0">'
+   +'<div class="patio-linha"><span class="patio-veiculo">'+escapeHtml((o.veiculo||'Veículo')+(o.placa?' · '+o.placa:''))+'</span><span class="patio-status '+CLASSE[e.estado]+'">'+ROTULO[e.estado]+'</span></div>'
+   +'<div class="patio-dados">'+escapeHtml(o.cliente||'Cliente')+(o.numOrcamento?' · Nº '+escapeHtml(o.numOrcamento):'')
+   +(e.numero?' · Envio '+e.numero:'')+' · '+rotuloTipoRetorno(e)+'</div>'
    +'<div class="patio-dados">'+detalhe+'</div>'
-   +acoes+'</div>';
+   +'<div class="patio-dados">Toque para abrir no histórico de aprovações</div>'
+   +'</div>';
  }
- function renderAprovacoes(marcar){
-  var todas=entradas();
-  var filtro=window._filtroAprovacoes||'todos';
-  var campo=document.getElementById('buscaAprovacoes');
-  var termo=normBusca(campo?campo.value:(window._buscaAprovacoes||''));
-  var cont={todos:todas.length,aguardando:0,aprovado:0,recusado:0,expirado:0};
-  todas.forEach(function(e){cont[e.estado]++;});
-  document.getElementById('aprovacoesFiltros').innerHTML='<div class="patio-contadores aprovacoes-filtros">'
-   +FILTROS.map(function(f){
-     return '<button type="button" class="patio-cont '+(f[0]==='aguardando'?'aguardando':'')+(filtro===f[0]?' ativo':'')+'" onclick="filtrarEstadoAprovacoes(\''+f[0]+'\')"><span>'+f[1]+'</span><b>'+cont[f[0]]+'</b></button>';
-    }).join('')+'</div>';
-  var exibidas=todas.filter(function(e){
-   return (filtro==='todos'||e.estado===filtro)&&casaBusca(e.orc,termo);
-  });
-  document.getElementById('listaAprovacoes').innerHTML=exibidas.length
-   ? exibidas.map(htmlCard).join('')
-   : '<div class="patio-vazio">'+(termo?'Nenhuma aprovação encontrada para essa placa ou nº de orçamento.':'Nenhum orçamento enviado para aprovação por aqui.<br>Quando você enviar um link de aprovação, ele aparece nesta lista — aguardando, aprovado, recusado ou expirado.')+'</div>';
-  if(marcar){marcarVistas();}
+ function renderAprovacoes(){
+  var retornos=retornosNaoLidos();
+  document.getElementById('listaAprovacoes').innerHTML=retornos.length
+   ? retornos.map(htmlCard).join('')
+   : '<div class="patio-vazio">Nenhum retorno novo.<br>Quando o cliente responder a um link de aprovação — aprovando ou recusando — o retorno aparece aqui para você verificar. Depois de aberto, ele sai desta lista e o registro completo fica no histórico de aprovações do orçamento.</div>';
   atualizarBadgeAprovacoes();
  }
  window.abrirAprovacoes=function(){
   document.getElementById('modalAprovacoes').style.display='block';
-  renderAprovacoes(true);
+  renderAprovacoes();
   consultarAguardando();
  };
  window.fecharAprovacoes=function(){document.getElementById('modalAprovacoes').style.display='none';};
- window.filtrarAprovacoes=function(valor){window._buscaAprovacoes=valor;renderAprovacoes(false);};
- window.filtrarEstadoAprovacoes=function(filtro){window._filtroAprovacoes=filtro;renderAprovacoes(false);};
- window.aprovacoesAbrirOrcamento=function(id){
+ window.aprovacoesAbrirRetorno=function(id,complemento,indice,numero){
+  marcarRetornoLido(id,complemento,indice);
   fecharAprovacoes();
   if(typeof carregarOrcamento==='function')carregarOrcamento(isNaN(Number(id))?id:Number(id));
   window.scrollTo({top:0,behavior:'smooth'});
- };
- window.aprovacoesVirarOS=function(id){
-  aprovacoesAbrirOrcamento(id);
-  if(typeof virarOSAprovado==='function')virarOSAprovado();
+  if(typeof abrirHistoricoAprovacoes==='function')abrirHistoricoAprovacoes(id,numero);
   atualizarBadgeAprovacoes();
- };
- window.aprovacoesNovoLink=function(id,complemento){
-  aprovacoesAbrirOrcamento(id);
-  if(typeof enviarParaAprovacao==='function')enviarParaAprovacao(!!complemento);
- };
- window.aprovacoesReenviarWhatsApp=function(id,complemento,indice){
-  var o=lerHistorico().find(function(x){return x&&x.id==id;});if(!o)return;
-  var token=complemento
-   ? ((Array.isArray(o.aprovacaoComplementos)&&o.aprovacaoComplementos[indice])?o.aprovacaoComplementos[indice].token:null)
-   : o.aprovacaoToken;
-  if(!token||typeof urlAprovacao!=='function')return;
-  var link=urlAprovacao(token);
-  var primeiroNome=String(o.cliente||'').trim().split(' ')[0];
-  var rodadaMsg=complemento&&Array.isArray(o.aprovacaoComplementos)?o.aprovacaoComplementos[indice]:null;
-  var tiposMsg=rodadaMsg&&Array.isArray(rodadaMsg.itens)?rodadaMsg.itens.map(function(i){return i&&i.tipo;}):[];
-  var temReenvioMsg=tiposMsg.indexOf('reenvio')!==-1;
-  var temCompMsg=tiposMsg.some(function(t){return t&&t!=='reenvio';});
-  var msg=!complemento
-   ? 'Olá'+(primeiroNome?', '+primeiroNome:'')+'! Segue novamente o orçamento do seu '+(o.veiculo||'veículo')+(o.placa?' ('+o.placa+')':'')+' para aprovação: '+link+'\n\nÉ só abrir, conferir os itens e tocar em Autorizar e assinar. O link vale por 24 horas do envio original.'
-   : temReenvioMsg&&temCompMsg
-   ? 'Olá'+(primeiroNome?', '+primeiroNome:'')+'! Segue novamente o complemento do orçamento do seu '+(o.veiculo||'veículo')+(o.placa?' ('+o.placa+')':'')+' para aprovação e, separado no mesmo link, um item não autorizado anteriormente para você reavaliar: '+link+'\n\nO item para reavaliação vai desmarcado: só entra se você marcar e assinar. O que você já aprovou continua valendo. O link vale por 24 horas do envio original.'
-   : temReenvioMsg
-   ? 'Olá'+(primeiroNome?', '+primeiroNome:'')+'! Segue novamente, para você reavaliar, o item ainda não autorizado do orçamento do seu '+(o.veiculo||'veículo')+(o.placa?' ('+o.placa+')':'')+': '+link+'\n\nEle vai desmarcado no link: só entra se você marcar e assinar. O que você já aprovou continua valendo. O link vale por 24 horas do envio original.'
-   : 'Olá'+(primeiroNome?', '+primeiroNome:'')+'! Segue novamente o complemento do orçamento do seu '+(o.veiculo||'veículo')+(o.placa?' ('+o.placa+')':'')+' para aprovação: '+link+'\n\nO que você já aprovou continua valendo. É só abrir, conferir e tocar em Autorizar e assinar. O link vale por 24 horas do envio original.';
-  var tel=String(o.telefone||'').replace(/\D/g,'');
-  if(tel.length===11)window.open('https://wa.me/55'+tel+'?text='+encodeURIComponent(msg),'_blank');
-  else alert('Telefone do cliente em branco ou incompleto. Link de aprovação:\n'+link);
  };
  document.addEventListener('DOMContentLoaded',function(){
   setTimeout(atualizarBadgeAprovacoes,800);
