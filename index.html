@@ -1571,6 +1571,8 @@
             margin-top: 6px;
         }
         .aprovacao-selo:first-child { margin-top: 0; }
+        .aprovacao-linha-compacta { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; padding:8px 12px; border:0; border-radius:8px; font:inherit; font-size:13px; font-weight:700; line-height:1.35; cursor:pointer; text-align:center; }
+        .aprovacao-linha-compacta .aprovacao-linha-seta { flex:0 0 auto; font-size:16px; line-height:1; opacity:.75; }
         .aprovacao-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
         .aprovacao-acoes .sio-btn { flex: 1 1 auto; }
         .aprovacao-marca {
@@ -2309,7 +2311,6 @@ body.sio-menu-aberto{overflow:hidden}
             <div class="status-wrap">
                 <span id="lblStatusExecucao">Status: Em aberto</span>
             </div>
-            <div id="linhaResponsaveisOS"></div>
             <div id="linhaRetrabalhoOS"></div>
             <div id="linhaAprovacao"></div>
             <div class="aprovacao-acoes" id="acoesAprovacao">
@@ -3707,13 +3708,10 @@ body.sio-menu-aberto{overflow:hidden}
         }
     }
 
-    // Linha somente-leitura com quem trabalhou no veículo (edição continua no Pátio).
-    // Fica visível mesmo depois da entrega, para consulta meses depois.
-    function atualizarLinhaResponsaveisOS() {
-        const linha = document.getElementById('linhaResponsaveisOS');
-        if (!linha) return;
-        const idAtivo = document.getElementById('orcamentoIdAtivo').value;
-        const registro = idAtivo ? lerHistorico().find(o => o.id == idAtivo) : null;
+    // Responsáveis não ficam mais na tela principal (decisão do Igor
+    // 2026-12-20): consulta fica no Pátio e no histórico da OS/orçamento.
+    // Os dados continuam guardados como sempre (patioResponsaveis).
+    function textoResponsaveisRegistro(registro) {
         let texto = '';
         if (registro && Array.isArray(registro.patioResponsaveis)) {
             texto = registro.patioResponsaveis
@@ -3722,13 +3720,11 @@ body.sio-menu-aberto{overflow:hidden}
                 .join(', ');
         }
         if (!texto && registro && registro.patioResponsavel) texto = String(registro.patioResponsavel).trim();
-        if (texto) {
-            linha.innerHTML = '<b>Responsáveis:</b> ' + escapeHtml(texto);
-            linha.style.display = 'block';
-        } else {
-            linha.innerHTML = '';
-            linha.style.display = 'none';
-        }
+        return texto;
+    }
+    function atualizarLinhaResponsaveisOS() {
+        const linha = document.getElementById('linhaResponsaveisOS');
+        if (linha) { linha.innerHTML = ''; linha.style.display = 'none'; }
     }
 
     // Linha somente-leitura com o histórico de retrabalho (retorno por reclamação/garantia).
@@ -3753,11 +3749,6 @@ body.sio-menu-aberto{overflow:hidden}
             const dataTxt = r.dataRetorno ? new Date(r.dataRetorno).toLocaleDateString('pt-BR') : '';
             let parte = 'retorno em ' + dataTxt + ' — custo/prejuízo ' + fmt(custo);
             if (String(r.motivo || '').trim()) parte += ' (' + String(r.motivo).trim() + ')';
-            const respRet = Array.isArray(r.responsaveis)
-                ? r.responsaveis.filter(x => x && typeof x === 'object' && String(x.nome || '').trim())
-                    .map(x => String(x.nome).trim() + (String(x.funcao || '').trim() ? ' — ' + String(x.funcao).trim() : '')).join(', ')
-                : '';
-            if (respRet) parte += ' · Responsáveis pelo retrabalho: ' + respRet;
             if (!r.encerradoEm) parte += ' · em andamento';
             return parte;
         });
@@ -3829,19 +3820,22 @@ body.sio-menu-aberto{overflow:hidden}
         const nome = String(v || '').trim().replace(/\s+/g, ' ').slice(0, 120);
         return nome.length >= 2 ? nome : null;
     }
-    // Assinaturas dos aceites aprovados (original + complementos), para
-    // selo, PDF e impressão. Aceite antigo sem assinatura nao entra.
+    // Assinaturas das respostas do cliente (autorizado e recusado,
+    // original + complementos), para histórico, PDF e impressão.
+    // Resposta antiga sem assinatura (recusa de antes desta versão)
+    // simplesmente não entra, sem erro.
     function assinaturasAprovacao(orc) {
         const lista = [];
         if (!orc) return lista;
-        if (orc.aprovacaoStatus === 'aprovado' && assinaturaAprovacaoValida(orc.aprovacaoAssinatura)) {
+        if ((orc.aprovacaoStatus === 'aprovado' || orc.aprovacaoStatus === 'recusado')
+            && assinaturaAprovacaoValida(orc.aprovacaoAssinatura)) {
             lista.push({ assinatura: orc.aprovacaoAssinatura, nome: nomeAssinanteAprovacao(orc.aprovacaoAssinanteNome),
-                respondidaEm: orc.aprovacaoRespondidaEm || null, complemento: false });
+                respondidaEm: orc.aprovacaoRespondidaEm || null, complemento: false, status: orc.aprovacaoStatus });
         }
         rodadasComplemento(orc).forEach(function(r) {
-            if (r && r.status === 'aprovado' && assinaturaAprovacaoValida(r.assinatura)) {
+            if (r && (r.status === 'aprovado' || r.status === 'recusado') && assinaturaAprovacaoValida(r.assinatura)) {
                 lista.push({ assinatura: r.assinatura, nome: nomeAssinanteAprovacao(r.assinanteNome),
-                    respondidaEm: r.respondidaEm || null, complemento: true });
+                    respondidaEm: r.respondidaEm || null, complemento: true, status: r.status });
             }
         });
         return lista;
@@ -3891,6 +3885,7 @@ body.sio-menu-aberto{overflow:hidden}
         }
         if (st === 'recusado') {
             let txt = 'Recusado pelo cliente — ' + dataHoraAprovacao(orc.aprovacaoRespondidaEm);
+            if (assinaturaAprovacaoValida(orc.aprovacaoAssinatura)) txt += ' · assinado';
             if (orc.aprovacaoMotivoRecusa) txt += ' · Motivo: ' + orc.aprovacaoMotivoRecusa;
             return txt;
         }
@@ -3926,6 +3921,7 @@ body.sio-menu-aberto{overflow:hidden}
         }
         if (st === 'recusado') {
             let txt = 'Complemento recusado pelo cliente — ' + dataHoraAprovacao(rodada.respondidaEm);
+            if (assinaturaAprovacaoValida(rodada.assinatura)) txt += ' · assinado';
             if (rodada.motivoRecusa) txt += ' · Motivo: ' + rodada.motivoRecusa;
             return txt;
         }
@@ -4068,7 +4064,17 @@ body.sio-menu-aberto{overflow:hidden}
             ? (lerHistorico().find(o => o.id == id) || null)
             : registroAtualAprovacao();
         const lista = historicoAprovacoes(orc);
-        if (!orc || !lista.length) { alert('Ainda não há envios de aprovação neste orçamento.'); return; }
+        const respAtuais = textoResponsaveisRegistro(orc);
+        const respRetrabalho = ((orc && Array.isArray(orc.retrabalhos)) ? orc.retrabalhos : [])
+            .filter(r => r && typeof r === 'object')
+            .map(function(r) {
+                const nomes = Array.isArray(r.responsaveis)
+                    ? r.responsaveis.filter(x => x && typeof x === 'object' && String(x.nome || '').trim())
+                        .map(x => String(x.nome).trim() + (String(x.funcao || '').trim() ? ' — ' + String(x.funcao).trim() : '')).join(', ')
+                    : '';
+                return nomes ? ((r.dataRetorno ? new Date(r.dataRetorno).toLocaleDateString('pt-BR') + ': ' : '') + nomes) : '';
+            }).filter(Boolean);
+        if (!orc || (!lista.length && !respAtuais && !respRetrabalho.length)) { alert('Ainda não há envios de aprovação neste orçamento.'); return; }
         const rotuloStatus = { pendente: 'Aguardando resposta', aprovado: 'Aprovado', recusado: 'Recusado', expirado: 'Expirado sem resposta', cancelado: 'Cancelado pela oficina' };
         const corStatus = { pendente: '#b45309', aprovado: '#15803d', recusado: '#b91c1c', expirado: '#475569', cancelado: '#475569' };
         let html = '<div style="font-weight:800;font-size:18px;color:#1e293b;margin-bottom:4px;">Histórico de aprovações</div>'
@@ -4076,6 +4082,15 @@ body.sio-menu-aberto{overflow:hidden}
             + escapeHtml((orc.veiculo || 'Veículo') + (orc.placa ? ' · ' + orc.placa : '')
                 + (orc.numOrcamento ? ' · Nº ' + orc.numOrcamento : '')
                 + (orc.cliente ? ' · ' + orc.cliente : '')) + '</div>';
+        if (respAtuais || respRetrabalho.length) {
+            html += '<div class="historico-aprovacao-item"><h3>Responsáveis</h3>';
+            if (respAtuais) html += '<div class="historico-aprovacao-lista"><b>Responsáveis pelo serviço:</b> ' + escapeHtml(respAtuais) + '</div>';
+            respRetrabalho.forEach(function(t) {
+                html += '<div class="historico-aprovacao-lista"><b>Responsáveis pelo retrabalho:</b> ' + escapeHtml(t) + '</div>';
+            });
+            html += '</div>';
+        }
+        if (!lista.length) html += '<div class="historico-aprovacao-lista">Ainda não há envios de aprovação neste orçamento.</div>';
         lista.forEach(function(r, idx) {
             const st = statusComplementoEfetivo(r) || r.status;
             html += '<div class="historico-aprovacao-item"><h3>Envio ' + (idx + 1) + ' — '
@@ -4419,6 +4434,31 @@ body.sio-menu-aberto{overflow:hidden}
         const idAtivo = document.getElementById('orcamentoIdAtivo').value;
         return idAtivo ? (lerHistorico().find(o => o.id == idAtivo) || null) : null;
     }
+    // Linha compacta da tela principal (decisão do Igor 2026-12-20):
+    // uma linha só, SEM data/hora — detalhe todo no Histórico de
+    // aprovações. Tocar na linha abre o histórico.
+    function linhaCompactaAprovacao(orc, itensTela) {
+        if (!orc || !orc.aprovacaoStatus) return null;
+        const st = statusAprovacaoEfetivo(orc);
+        const rodadas = rodadasComplemento(orc);
+        const compPendente = rodadas.some(r => statusComplementoEfetivo(r) === 'pendente');
+        const compRecusado = rodadas.some(r => statusComplementoEfetivo(r) === 'recusado');
+        const assinado = assinaturasAprovacao(orc).length > 0;
+        if (st === 'pendente') return { texto: 'Aguardando aprovação do cliente', status: 'pendente' };
+        if (st === 'expirado') return { texto: 'Link de aprovação expirado — envie um novo link', status: 'expirado' };
+        if (st === 'cancelado') return { texto: 'Link de aprovação cancelado pela oficina', status: 'cancelado' };
+        if (st === 'recusado') return { texto: 'Recusado pelo cliente' + (assinado ? ' · assinado' : ''), status: 'recusado' };
+        if (st === 'aprovado') {
+            const resumo = resumoTotaisAprovacao(orc, itensTela);
+            let texto = 'Aprovado pelo cliente';
+            if (resumo) texto += ' · autorizado ' + moedaAprovacao(resumo.autorizado);
+            if (assinado) texto += ' · assinado';
+            if (compPendente) texto += ' · complemento aguardando aprovação';
+            else if (compRecusado) texto += ' · complemento não autorizado';
+            return { texto: texto, status: compPendente ? 'pendente' : 'aprovado' };
+        }
+        return null;
+    }
     function atualizarAprovacaoTela() {
         const linha = document.getElementById('linhaAprovacao');
         if (!linha) return;
@@ -4453,53 +4493,34 @@ body.sio-menu-aberto{overflow:hidden}
             if (ultimoTexto && ultimoTexto.nodeType === 3) ultimoTexto.textContent = rotulo;
             else btnComp.appendChild(document.createTextNode(rotulo));
         }
-        mostrar('btnHistoricoAprovacoes', historicoAprovacoes(orc).length > 0);
+        // A linha compacta abre o histórico; botão separado só aparece
+        // quando não há linha (ex.: só responsáveis para consultar).
+        mostrar('btnHistoricoAprovacoes', !linhaCompactaAprovacao(orc, itensTela)
+            && (historicoAprovacoes(orc).length > 0 || !!textoResponsaveisRegistro(orc)
+                || ((orc && Array.isArray(orc.retrabalhos)) ? orc.retrabalhos : []).some(r => r && Array.isArray(r.responsaveis) && r.responsaveis.length)));
         mostrar('btnVirarOSAprovado', ehOrcamento && st === 'aprovado');
-        const selos = [];
-        const textoOriginal = textoSeloAprovacao(orc, itensTela);
-        if (textoOriginal) selos.push({ texto: textoOriginal, status: st,
-            assinatura: st === 'aprovado' ? assinaturaAprovacaoValida(orc && orc.aprovacaoAssinatura) : null,
-            assinanteNome: nomeAssinanteAprovacao(orc && orc.aprovacaoAssinanteNome),
-            respondidaEm: orc ? orc.aprovacaoRespondidaEm : null, complemento: false });
-        rodadasComplemento(orc).forEach(function(r) {
-            const t = textoSeloComplemento(r);
-            const stR = statusComplementoEfetivo(r);
-            if (t) selos.push({ texto: t, status: stR,
-                assinatura: stR === 'aprovado' ? assinaturaAprovacaoValida(r.assinatura) : null,
-                assinanteNome: nomeAssinanteAprovacao(r.assinanteNome),
-                respondidaEm: r.respondidaEm, complemento: true });
-        });
-        if (!selos.length) { linha.style.display = 'none'; linha.innerHTML = ''; }
+        const compacta = linhaCompactaAprovacao(orc, itensTela);
+        if (!compacta) { linha.style.display = 'none'; linha.innerHTML = ''; }
         else {
             linha.style.display = 'block';
             linha.innerHTML = '';
-            selos.forEach(function(selo) {
-                const div = document.createElement('div');
-                div.className = 'aprovacao-selo';
-                const textoDiv = document.createElement('div');
-                textoDiv.textContent = selo.texto;
-                div.appendChild(textoDiv);
-                if (selo.assinatura) {
-                    const bloco = document.createElement('div');
-                    bloco.className = 'aprovacao-assinatura';
-                    const img = document.createElement('img');
-                    img.src = selo.assinatura;
-                    img.alt = 'Assinatura do cliente — toque para ampliar';
-                    img.title = 'Toque para ampliar a assinatura';
-                    img.addEventListener('click', function() {
-                        ampliarAssinaturaAprovacao(selo.assinatura, selo.assinanteNome, selo.respondidaEm, selo.complemento);
-                    });
-                    const nomeSpan = document.createElement('span');
-                    nomeSpan.textContent = 'Assinado por ' + (selo.assinanteNome || 'cliente');
-                    bloco.appendChild(img); bloco.appendChild(nomeSpan);
-                    div.appendChild(bloco);
-                }
-                if (selo.status === 'aprovado') { div.style.background = '#dcfce7'; div.style.color = '#15803d'; }
-                else if (selo.status === 'pendente') { div.style.background = '#fef3c7'; div.style.color = '#b45309'; }
-                else if (selo.status === 'recusado') { div.style.background = '#fee2e2'; div.style.color = '#b91c1c'; }
-                else { div.style.background = '#f1f5f9'; div.style.color = '#475569'; }
-                linha.appendChild(div);
-            });
+            const botao = document.createElement('button');
+            botao.type = 'button';
+            botao.className = 'aprovacao-linha-compacta';
+            botao.title = 'Toque para abrir o Histórico de aprovações';
+            const spanTexto = document.createElement('span');
+            spanTexto.textContent = compacta.texto;
+            const spanSeta = document.createElement('span');
+            spanSeta.className = 'aprovacao-linha-seta';
+            spanSeta.textContent = '›';
+            botao.appendChild(spanTexto);
+            botao.appendChild(spanSeta);
+            botao.addEventListener('click', function() { abrirHistoricoAprovacoes(); });
+            if (compacta.status === 'aprovado') { botao.style.background = '#dcfce7'; botao.style.color = '#15803d'; }
+            else if (compacta.status === 'pendente') { botao.style.background = '#fef3c7'; botao.style.color = '#b45309'; }
+            else if (compacta.status === 'recusado') { botao.style.background = '#fee2e2'; botao.style.color = '#b91c1c'; }
+            else { botao.style.background = '#f1f5f9'; botao.style.color = '#475569'; }
+            linha.appendChild(botao);
         }
         // Marca itens autorizados/não autorizados/complemento na lista
         const textosMarca = {
@@ -4859,8 +4880,8 @@ body.sio-menu-aberto{overflow:hidden}
                     total: (d.totalAprovado === null || d.totalAprovado === undefined)
                         ? null : Math.round((Number(d.totalAprovado) || 0) * 100) / 100,
                     motivoRecusa: d.motivoRecusa ? String(d.motivoRecusa) : null,
-                    assinatura: d.status === 'aprovado' ? assinaturaAprovacaoValida(d.assinatura) : null,
-                    assinanteNome: d.status === 'aprovado' ? nomeAssinanteAprovacao(d.assinanteNome) : null,
+                    assinatura: assinaturaAprovacaoValida(d.assinatura),
+                    assinanteNome: nomeAssinanteAprovacao(d.assinanteNome),
                     vistaEm: null
                 });
             }
@@ -4894,7 +4915,7 @@ body.sio-menu-aberto{overflow:hidden}
                 itensResposta: itensResp,
                 totalAprovado: numeroOuNullHistorico(d.totalAprovado),
                 motivoRecusa: d.motivoRecusa ? String(d.motivoRecusa) : null,
-                assinatura: d.status === 'aprovado' ? assinaturaAprovacaoValida(d.assinatura) : null,
+                assinatura: assinaturaAprovacaoValida(d.assinatura),
                 assinanteNome: d.status === 'aprovado' ? nomeAssinanteAprovacao(d.assinanteNome) : null
             }),
             aprovacaoStatus: String(d.status),
@@ -4903,8 +4924,8 @@ body.sio-menu-aberto{overflow:hidden}
             aprovacaoTotal: (d.totalAprovado === null || d.totalAprovado === undefined)
                 ? null : Math.round((Number(d.totalAprovado) || 0) * 100) / 100,
             aprovacaoMotivoRecusa: d.motivoRecusa ? String(d.motivoRecusa) : null,
-            aprovacaoAssinatura: d.status === 'aprovado' ? assinaturaAprovacaoValida(d.assinatura) : null,
-            aprovacaoAssinanteNome: d.status === 'aprovado' ? nomeAssinanteAprovacao(d.assinanteNome) : null,
+            aprovacaoAssinatura: assinaturaAprovacaoValida(d.assinatura),
+            aprovacaoAssinanteNome: nomeAssinanteAprovacao(d.assinanteNome),
             aprovacaoVistaEm: null
         });
         return true;
@@ -6013,7 +6034,9 @@ body.sio-menu-aberto{overflow:hidden}
                 y += 4.5;
                 doc.setFont("helvetica", "normal");
                 doc.setFontSize(8.5);
-                doc.text((ass.complemento ? 'Complemento autorizado e assinado pelo cliente' : 'Autorizado e assinado pelo cliente')
+                doc.text((ass.status === 'recusado'
+                    ? (ass.complemento ? 'Complemento não autorizado e assinado pelo cliente' : 'Não autorizado e assinado pelo cliente')
+                    : (ass.complemento ? 'Complemento autorizado e assinado pelo cliente' : 'Autorizado e assinado pelo cliente'))
                     + (ass.respondidaEm ? ' em ' + dataHoraAprovacao(ass.respondidaEm) : ''), 14, y);
             });
             const nomeArquivoPdf = `${tipoDoc.replace(/\s+/g, '_')}_${veiculo}_${placa}.pdf`;
@@ -6160,7 +6183,7 @@ body.sio-menu-aberto{overflow:hidden}
         const assinaturasHtml = assinaturasAprovacao(orc).map(function(ass) {
             return `<div class="imp-assinatura"><img src="${ass.assinatura}" alt="Assinatura do cliente">`
                 + `<div class="imp-assinatura-linha"><b>${escapeHtml(ass.nome || 'Cliente')}</b><br>`
-                + `${ass.complemento ? 'Complemento autorizado e assinado pelo cliente' : 'Autorizado e assinado pelo cliente'}`
+                + `${ass.status === 'recusado' ? (ass.complemento ? 'Complemento não autorizado e assinado pelo cliente' : 'Não autorizado e assinado pelo cliente') : (ass.complemento ? 'Complemento autorizado e assinado pelo cliente' : 'Autorizado e assinado pelo cliente')}`
                 + `${ass.respondidaEm ? ' em ' + escapeHtml(dataHoraAprovacao(ass.respondidaEm)) : ''}</div></div>`;
         }).join('');
         const resumoTotaisImp = resumoTotaisAprovacao(orc);

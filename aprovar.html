@@ -180,11 +180,14 @@ function atualizarTotal() {
   if (el) el.textContent = moeda(totalMarcado());
   const btn = document.getElementById('btnAutorizar');
   const status = document.getElementById('assinaturaStatus');
-  const pronto = marcados.some(Boolean) && assinaturaDesenhada && nomeAssinante().length >= 2;
+  const assinou = assinaturaDesenhada && nomeAssinante().length >= 2;
+  const pronto = marcados.some(Boolean) && assinou;
   if (btn) btn.disabled = !pronto;
+  const btnConfRecusa = document.getElementById('btnConfirmarRecusa');
+  if (btnConfRecusa) btnConfRecusa.disabled = !assinou;
   if (status) {
-    if (!marcados.some(Boolean)) { status.textContent = 'Marque ao menos um item.'; status.className = 'assinatura-status'; }
-    else if (!assinaturaDesenhada) { status.textContent = 'Assine no quadro para autorizar.'; status.className = 'assinatura-status'; }
+    if (!assinaturaDesenhada) { status.textContent = 'Assine no quadro para autorizar ou não autorizar.'; status.className = 'assinatura-status'; }
+    else if (!marcados.some(Boolean)) { status.textContent = 'Marque ao menos um item para autorizar.'; status.className = 'assinatura-status'; }
     else if (nomeAssinante().length < 2) { status.textContent = 'Informe o nome de quem está assinando.'; status.className = 'assinatura-status'; }
     else { status.textContent = 'Assinatura pronta.'; status.className = 'assinatura-status ok'; }
   }
@@ -295,17 +298,17 @@ function desenharFormulario() {
   assinaturaDesenhada = false; assinaturaPontos = []; assinaturaDistancia = 0;
   html += '<div class="total-linha"><span class="rotulo">Total autorizado</span><span class="total" id="totalAprovado">' + moeda(totalMarcado()) + '</span></div>' +
     '<div class="assinatura-area"><label for="quadroAssinatura">Sua assinatura *</label>' +
-    '<div class="assinatura-ajuda">Assine com o dedo dentro do quadro para autorizar. No computador, assine com o mouse.</div>' +
+    '<div class="assinatura-ajuda">Assine com o dedo dentro do quadro — a assinatura vale para autorizar ou para não autorizar. No computador, assine com o mouse.</div>' +
     '<canvas id="quadroAssinatura" width="1000" height="360" aria-label="Quadro para assinar com o dedo"></canvas>' +
     '<div class="assinatura-acoes"><button type="button" class="btn-limpar" id="btnLimparAssinatura">Limpar e refazer</button>' +
-    '<span class="assinatura-status" id="assinaturaStatus">Assine no quadro para autorizar.</span></div>' +
+    '<span class="assinatura-status" id="assinaturaStatus">Assine no quadro para autorizar ou não autorizar.</span></div>' +
     '<div class="assinante-nome"><label for="assinanteNome">Nome de quem está assinando *</label>' +
     '<input id="assinanteNome" maxlength="120" autocomplete="name" value="' + esc(dados.clienteNome || '') + '"></div></div>' +
     '<button class="btn btn-autorizar" id="btnAutorizar" disabled>Autorizar e assinar</button>' +
-    '<button class="btn btn-recusar" id="btnRecusar">Não autorizar</button>' +
+    '<button class="btn btn-recusar" id="btnRecusar">Não autorizar e assinar</button>' +
     '<div class="motivo" id="areaMotivo"><label for="motivoRecusa">Quer contar o motivo? (opcional)</label>' +
     '<textarea id="motivoRecusa" maxlength="500" placeholder="Ex.: vou pensar, achei caro, farei só parte depois..."></textarea>' +
-    '<button class="btn btn-recusar" id="btnConfirmarRecusa">Confirmar: não autorizar</button></div>';
+    '<button class="btn btn-recusar" id="btnConfirmarRecusa" disabled>Confirmar: não autorizar e assinar</button></div>';
   conteudo.innerHTML = html;
   conteudo.querySelectorAll('.item').forEach(function(el) {
     el.addEventListener('click', function() {
@@ -332,18 +335,7 @@ async function responder(campos, tituloOk, textoOk) {
   if (btnA) btnA.disabled = true;
   if (btnR) btnR.disabled = true;
   try {
-    try {
-      await updateDoc(doc(db, 'aprovacoes', token), campos);
-    } catch (e1) {
-      // Transição: se as regras novas (com assinatura) ainda não foram
-      // publicadas, a regra antiga rejeita os campos novos. Nesse caso
-      // registra sem eles para o link não quebrar; depois da publicação
-      // das regras, a assinatura entra na primeira tentativa.
-      if (!('assinatura' in campos)) throw e1;
-      const semAssinatura = Object.assign({}, campos);
-      delete semAssinatura.assinatura; delete semAssinatura.assinanteNome;
-      await updateDoc(doc(db, 'aprovacoes', token), semAssinatura);
-    }
+    await updateDoc(doc(db, 'aprovacoes', token), campos);
     aviso(tituloOk, textoOk, campos.status === 'aprovado');
   } catch (e) {
     console.error(e);
@@ -381,7 +373,15 @@ function autorizar() {
     '<div class="resumo-itens"><b>Serviços autorizados:</b><br>' + lista + '<br><b>Total autorizado: ' + moeda(total) + '</b></div>');
 }
 function recusar() {
+  const assinatura = exportarAssinatura();
+  const nome = nomeAssinante();
+  if (!assinatura || nome.length < 2) {
+    alert('Para não autorizar, assine no quadro e confirme o nome de quem está assinando.');
+    atualizarTotal();
+    return;
+  }
   const motivo = (document.getElementById('motivoRecusa').value || '').trim().slice(0, 500);
+  if (!confirm('Não autorizar este orçamento, assinado por ' + nome + '?')) return;
   responder({
     status: 'recusado',
     respondidoEm: serverTimestamp(),
@@ -390,10 +390,10 @@ function recusar() {
     }),
     totalAprovado: 0,
     motivoRecusa: motivo || null,
-    assinatura: null,
-    assinanteNome: null
+    assinatura: assinatura,
+    assinanteNome: nome
   }, 'Resposta registrada',
-    'Você não autorizou este orçamento. A oficina foi avisada' + (motivo ? ' e recebeu o seu motivo.' : '.') +
+    'Você não autorizou este orçamento e a recusa assinada foi registrada agora, com data e hora. A oficina foi avisada' + (motivo ? ' e recebeu o seu motivo.' : '.') +
     '<br>Se mudar de ideia, fale com a oficina para receber um novo link.');
 }
 async function iniciar() {
@@ -425,7 +425,9 @@ async function iniciar() {
     } else if (dados.status === 'recusado') {
       aviso(rotuloDoc() + ' não autorizado',
         'Este link já foi respondido como não autorizado' + (msDe(dados.respondidoEm) ? ' em ' + dataHora(msDe(dados.respondidoEm)) : '') +
-        '.<br>Se mudar de ideia, fale com a oficina para receber um novo link.', false);
+        '.<br>Se mudar de ideia, fale com a oficina para receber um novo link.' +
+        (typeof dados.assinatura === 'string' && dados.assinatura.indexOf('data:image/png;base64,') === 0
+          ? '<img class="assinatura-registrada" src="' + dados.assinatura + '" alt="Assinatura registrada"><div>Assinado por <b>' + esc(dados.assinanteNome || '') + '</b></div>' : ''), false);
     } else if (dados.status !== 'pendente' || (expira && Date.now() > expira)) {
       aviso('Link expirado', 'Este link de aprovação venceu (validade de 24 horas).<br>Peça um novo link à oficina.', false);
     } else {
