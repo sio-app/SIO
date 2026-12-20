@@ -10769,8 +10769,9 @@ button.patio-cont.ativo span{font-weight:700}
 (function(){
  // ===== Área de Aprovações (retorno dos links de autorização) =====
  // Decisões (recomendações da proposta, 2026-12-19): contador = respostas
- // novas não vistas (zera ao abrir a tela); aprovado que virou OS sai da
- // lista ativa; aprovados/recusados/expirados visíveis por 30 dias;
+ // novas não vistas (zera ao abrir a tela); aprovados/recusados/expirados
+ // visíveis por 30 dias, inclusive aprovado que já virou OS (correção
+ // 2026-12-20: Igor notou que aprovado de OS não aparecia na aba);
  // descoberta de resposta consultando a nuvem só dos links aguardando ao
  // abrir menu/tela (1 leitura por link aguardando), sem escuta permanente.
  var DIA=24*60*60*1000;
@@ -10804,22 +10805,18 @@ button.patio-cont.ativo span{font-weight:700}
    var ehOS=o.tipoDocumento==='ORDEM DE SERVIÇO';
    if(o.aprovacaoStatus&&o.aprovacaoStatus!=='cancelado'){
     var st=estadoEfetivo(o.aprovacaoStatus,o.aprovacaoExpiraEm);
-    // Aprovado que virou OS sai da lista ativa (fica no histórico da OS)
-    if(!(ehOS&&st==='aprovado')){
-     var itens=Array.isArray(o.aprovacaoItens)?o.aprovacaoItens:[];
-     lista.push({orc:o,complemento:false,indice:-1,estado:st,token:o.aprovacaoToken||null,
-      enviadaEm:o.aprovacaoEnviadaEm||null,expiraEm:o.aprovacaoExpiraEm||null,
-      respondidaEm:o.aprovacaoRespondidaEm||null,vistaEm:o.aprovacaoVistaEm||null,
-      motivo:o.aprovacaoMotivoRecusa||null,
-      assinadoPor:st==='aprovado'?(o.aprovacaoAssinanteNome||null):null,
-      valor:st==='aprovado'&&o.aprovacaoTotal!==null&&o.aprovacaoTotal!==undefined?Number(o.aprovacaoTotal):(Number(o.totalNum)||somaItens(itens)),
-      itensTotal:itens.length,itensAprovados:itens.filter(function(i){return i&&i.aprovado;}).length});
-    }
+    var itens=Array.isArray(o.aprovacaoItens)?o.aprovacaoItens:[];
+    lista.push({orc:o,complemento:false,indice:-1,estado:st,token:o.aprovacaoToken||null,
+     enviadaEm:o.aprovacaoEnviadaEm||null,expiraEm:o.aprovacaoExpiraEm||null,
+     respondidaEm:o.aprovacaoRespondidaEm||null,vistaEm:o.aprovacaoVistaEm||null,
+     motivo:o.aprovacaoMotivoRecusa||null,
+     assinadoPor:st==='aprovado'?(o.aprovacaoAssinanteNome||null):null,
+     valor:st==='aprovado'&&o.aprovacaoTotal!==null&&o.aprovacaoTotal!==undefined?Number(o.aprovacaoTotal):(Number(o.totalNum)||somaItens(itens)),
+     itensTotal:itens.length,itensAprovados:itens.filter(function(i){return i&&i.aprovado;}).length});
    }
    (Array.isArray(o.aprovacaoComplementos)?o.aprovacaoComplementos:[]).forEach(function(r,idx){
     if(!r||!r.status||r.status==='cancelado')return;
     var st2=estadoEfetivo(r.status,r.expiraEm);
-    if(ehOS&&st2==='aprovado')return;
     var itens2=Array.isArray(r.itens)?r.itens:[];
     var tipos2=itens2.map(function(i){return i&&i.tipo;}).filter(Boolean);
     var tipoComp2=tipos2.length&&tipos2.every(function(t){return t==='aumento';})?'aumento':(tipos2.indexOf('reenvio')!==-1?(tipos2.some(function(t){return t!=='reenvio';})?'misto':'reenvio'):(tipos2.length?'novo':null));
