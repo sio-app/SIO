@@ -39,7 +39,11 @@
   .selo-ok { width: 62px; height: 62px; border-radius: 50%; background: #dcfce7; color: #15803d; display: flex; align-items: center; justify-content: center; margin: 0 auto 14px; }
   .resumo-itens { text-align: left; margin: 16px 0 4px; font-size: 14px; line-height: 1.7; }
   .rodape { text-align: center; font-size: 12px; color: #94a3b8; padding: 14px; }
-  .validade { font-size: 12px; color: #b45309; background: #fef3c7; border-radius: 8px; padding: 8px 11px; margin-bottom: 14px; text-align: center; }
+  .validade { font-size: 12px; color: #b45309; background: #fef3c7; border-radius: 8px; padding: 8px 11px; margin-bottom: 14px; text-align: center; line-height: 1.5; }
+  .secao-titulo { font-size: 15px; font-weight: 800; color: #1e293b; margin: 16px 0 4px; }
+  .secao-ajuda { font-size: 12px; color: #64748b; line-height: 1.5; margin-bottom: 10px; }
+  .item.reavaliacao { border-color: #fcd34d; background: #fffbeb; }
+  .item.reavaliacao.marcado { border-color: #2563EB; background: #eff6ff; }
   .assinatura-area { margin-top: 16px; }
   .assinatura-area label { font-size: 13px; font-weight: 700; color: #334155; display: block; margin-bottom: 6px; }
   .assinatura-ajuda { font-size: 12px; color: #64748b; margin-bottom: 8px; }
@@ -114,13 +118,54 @@ function msDe(v) {
 let dados = null;
 let marcados = [];
 function ehComplemento() {
-  return /COMPLEMENTO/i.test(String((dados && dados.numeroOrcamento) || ''));
+  return /COMPLEMENTO|REAVALIA/i.test(String((dados && dados.numeroOrcamento) || ''));
 }
-function rotuloDoc() { return ehComplemento() ? 'Complemento do orçamento' : 'Orçamento'; }
+// Grupo de cada item: complemento (novo/aumento, vai marcado) ou
+// reavaliação (não autorizado anteriormente, vai DESMARCADO — só entra
+// se o cliente marcar). Links antigos sem o campo são reconhecidos
+// pelo texto do item.
+function grupoItem(item) {
+  if (item && item.grupo) return String(item.grupo);
+  if (/não autorizado anteriormente|nova aprovação|reavaliar/i.test(String((item && item.operacoes) || ''))) return 'reavaliacao';
+  return ehComplemento() ? 'complemento' : 'original';
+}
+function temGrupo(grupo) {
+  return ((dados && dados.itens) || []).some(function(item) { return grupoItem(item) === grupo; });
+}
+function marcadoInicial(item) {
+  if (item && item.marcadoInicial === false) return false;
+  return grupoItem(item) !== 'reavaliacao';
+}
+function valorAdicionalItem(item) {
+  return (item && item.valorAdicional !== null && item.valorAdicional !== undefined)
+    ? (Number(item.valorAdicional) || 0) : (Number(item && item.valor) || 0);
+}
+function rotuloDoc() {
+  if (temGrupo('complemento') && temGrupo('reavaliacao')) return 'Complemento e item para reavaliação';
+  if (temGrupo('reavaliacao')) return 'Item para reavaliação';
+  return ehComplemento() ? 'Complemento do orçamento' : 'Orçamento';
+}
+function textoAvisoLink() {
+  if (temGrupo('complemento') && temGrupo('reavaliacao')) {
+    return 'Este link tem o complemento do orçamento e, separado abaixo, um item não autorizado anteriormente para você reavaliar. '
+      + 'O item para reavaliação vai desmarcado: só entra se você marcar e assinar. O que você já aprovou continua valendo. Este link vale por 24 horas.';
+  }
+  if (temGrupo('reavaliacao')) {
+    return 'Este link é para você reavaliar um item não autorizado anteriormente. Ele vai desmarcado: só entra se você marcar e assinar. '
+      + 'O que você já aprovou continua valendo. Este link vale por 24 horas.';
+  }
+  if (ehComplemento()) {
+    return 'Este link é só do complemento: confira os itens novos ou o aumento e autorize. O que você já aprovou continua valendo. Este link vale por 24 horas.';
+  }
+  return 'Confira os itens e autorize os serviços que deseja. Este link vale por 24 horas.';
+}
 
 function totalMarcado() {
+  // Total autorizado NESTE link: parte ainda não autorizada de cada item
+  // marcado (item em reavaliação mostra o valor total, mas a parte já
+  // autorizada não é cobrada de novo).
   return Math.round((dados.itens || []).reduce(function(s, item, i) {
-    return s + (marcados[i] ? (Number(item.valor) || 0) : 0);
+    return s + (marcados[i] ? valorAdicionalItem(item) : 0);
   }, 0) * 100) / 100;
 }
 let assinaturaDesenhada = false;
@@ -202,26 +247,51 @@ function exportarAssinatura() {
 }
 function desenharFormulario() {
   document.getElementById('oficinaNome').textContent = dados.oficinaNome || 'Orçamento';
-  document.getElementById('subTitulo').textContent = ehComplemento()
-    ? 'Complemento do orçamento para aprovação'
-    : 'Orçamento para aprovação';
-  marcados = (dados.itens || []).map(function() { return true; });
+  document.getElementById('subTitulo').textContent = rotuloDoc() + ' para aprovação';
+  marcados = (dados.itens || []).map(function(item) { return marcadoInicial(item); });
   let html = '<div class="dados">' +
     (dados.clienteNome ? 'Cliente: <b>' + esc(dados.clienteNome) + '</b><br>' : '') +
     'Veículo: <b>' + esc(dados.veiculo || '-') + '</b>' +
     (dados.placa ? ' · Placa <b>' + esc(dados.placa) + '</b>' : '') +
     (dados.numeroOrcamento ? '<br>Orçamento Nº <b>' + esc(dados.numeroOrcamento) + '</b>' : '') +
     '</div>' +
-    '<div class="validade">' + (ehComplemento()
-      ? 'Este link é só do complemento: confira os itens novos ou o aumento e autorize. O que você já aprovou continua valendo. Este link vale por 24 horas.'
-      : 'Confira os itens e autorize os serviços que deseja. Este link vale por 24 horas.') + '</div>';
-  (dados.itens || []).forEach(function(item, i) {
-    html += '<div class="item marcado" data-i="' + i + '">' +
-      '<div class="caixa">✓</div>' +
+    '<div class="validade">' + esc(textoAvisoLink()) + '</div>';
+  function htmlItem(item, i) {
+    const grupo = grupoItem(item);
+    const jaAprovado = Number(item.valorJaAprovado) || 0;
+    let ajuda = '';
+    if (grupo === 'reavaliacao') {
+      ajuda = jaAprovado > 0
+        ? 'Valor total do item. ' + moeda(jaAprovado) + ' já autorizado — marcando, você autoriza só os '
+          + moeda(valorAdicionalItem(item)) + ' restantes, sem cobrança de novo.'
+        : 'Item não autorizado anteriormente, enviado novamente para você reavaliar. Vai desmarcado: só entra se você marcar.';
+    }
+    return '<div class="item' + (marcados[i] ? ' marcado' : '') + (grupo === 'reavaliacao' ? ' reavaliacao' : '') + '" data-i="' + i + '">' +
+      '<div class="caixa">' + (marcados[i] ? '✓' : '') + '</div>' +
       '<div class="desc"><div class="nome">' + esc(item.descricao) + '</div>' +
-      (item.operacoes ? '<div class="ops">' + esc(item.operacoes) + '</div>' : '') + '</div>' +
+      (item.operacoes ? '<div class="ops">' + esc(item.operacoes) + '</div>' : '') +
+      (ajuda ? '<div class="ops">' + esc(ajuda) + '</div>' : '') + '</div>' +
       '<div class="valor">' + moeda(item.valor) + '</div></div>';
-  });
+  }
+  const itens = dados.itens || [];
+  if (temGrupo('complemento') || temGrupo('reavaliacao')) {
+    if (temGrupo('complemento')) {
+      html += '<div class="secao-titulo">Complemento</div>'
+        + '<div class="secao-ajuda">Itens novos ou aumento do complemento. Confira e desmarque o que não quiser autorizar.</div>';
+      itens.forEach(function(item, i) { if (grupoItem(item) === 'complemento') html += htmlItem(item, i); });
+    }
+    if (temGrupo('reavaliacao')) {
+      html += '<div class="secao-titulo">Item não autorizado anteriormente — enviado novamente para você reavaliar</div>'
+        + '<div class="secao-ajuda">Este item já foi recusado/não autorizado antes e vai desmarcado. Ele só entra se você marcar e assinar; se deixar desmarcado, continua não autorizado.</div>';
+      itens.forEach(function(item, i) { if (grupoItem(item) === 'reavaliacao') html += htmlItem(item, i); });
+    }
+    itens.forEach(function(item, i) {
+      const g = grupoItem(item);
+      if (g !== 'complemento' && g !== 'reavaliacao') html += htmlItem(item, i);
+    });
+  } else {
+    itens.forEach(function(item, i) { html += htmlItem(item, i); });
+  }
   assinaturaDesenhada = false; assinaturaPontos = []; assinaturaDistancia = 0;
   html += '<div class="total-linha"><span class="rotulo">Total autorizado</span><span class="total" id="totalAprovado">' + moeda(totalMarcado()) + '</span></div>' +
     '<div class="assinatura-area"><label for="quadroAssinatura">Sua assinatura *</label>' +
@@ -293,7 +363,10 @@ function autorizar() {
   });
   const total = totalMarcado();
   const aprovados = itens.filter(function(i) { return i.aprovado; });
-  const lista = aprovados.map(function(i) { return '• ' + esc(i.descricao) + ' — ' + moeda(i.valor); }).join('<br>');
+  const lista = (dados.itens || []).map(function(item, i) {
+    return marcados[i] ? '• ' + esc(item.descricao) + ' — ' + moeda(valorAdicionalItem(item))
+      + (valorAdicionalItem(item) !== (Number(item.valor) || 0) ? ' (valor total do item: ' + moeda(item.valor) + ')' : '') : '';
+  }).filter(Boolean).join('<br>');
   if (!confirm('Autorizar ' + aprovados.length + ' item(ns), total de ' + moeda(total) + ', assinado por ' + nome + '?')) return;
   responder({
     status: 'aprovado',
@@ -340,16 +413,18 @@ async function iniciar() {
     if (dados.status === 'cancelado') {
       aviso('Link cancelado', 'A oficina cancelou este link de aprovação.<br>Fale com a oficina para receber um novo.', false);
     } else if (dados.status === 'aprovado') {
-      const itens = Array.isArray(dados.itensAprovados) ? dados.itensAprovados.filter(function(i) { return i.aprovado; }) : [];
-      const lista = itens.map(function(i) { return '• ' + esc(i.descricao) + ' — ' + moeda(i.valor); }).join('<br>');
+      const lista = (Array.isArray(dados.itensAprovados) ? dados.itensAprovados : []).map(function(i, idx) {
+        const snap = (dados.itens || [])[idx] || {};
+        return i.aprovado ? '• ' + esc(i.descricao) + ' — ' + moeda(valorAdicionalItem(snap)) : '';
+      }).filter(Boolean).join('<br>');
       aviso(rotuloDoc() + ' já autorizado',
-        'Este ' + (ehComplemento() ? 'complemento' : 'orçamento') + ' já foi autorizado' + (msDe(dados.respondidoEm) ? ' em ' + dataHora(msDe(dados.respondidoEm)) : '') + '.' +
+        'Este link já foi autorizado' + (msDe(dados.respondidoEm) ? ' em ' + dataHora(msDe(dados.respondidoEm)) : '') + '.' +
         (lista ? '<div class="resumo-itens"><b>Serviços autorizados:</b><br>' + lista + '<br><b>Total autorizado: ' + moeda(dados.totalAprovado) + '</b></div>' : '') +
         (typeof dados.assinatura === 'string' && dados.assinatura.indexOf('data:image/png;base64,') === 0
           ? '<img class="assinatura-registrada" src="' + dados.assinatura + '" alt="Assinatura registrada"><div>Assinado por <b>' + esc(dados.assinanteNome || '') + '</b></div>' : ''), true);
     } else if (dados.status === 'recusado') {
       aviso(rotuloDoc() + ' não autorizado',
-        'Este ' + (ehComplemento() ? 'complemento' : 'orçamento') + ' já foi respondido como não autorizado' + (msDe(dados.respondidoEm) ? ' em ' + dataHora(msDe(dados.respondidoEm)) : '') +
+        'Este link já foi respondido como não autorizado' + (msDe(dados.respondidoEm) ? ' em ' + dataHora(msDe(dados.respondidoEm)) : '') +
         '.<br>Se mudar de ideia, fale com a oficina para receber um novo link.', false);
     } else if (dados.status !== 'pendente' || (expira && Date.now() > expira)) {
       aviso('Link expirado', 'Este link de aprovação venceu (validade de 24 horas).<br>Peça um novo link à oficina.', false);
