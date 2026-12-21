@@ -47,8 +47,13 @@
   .assinatura-area { margin-top: 16px; }
   .assinatura-area label { font-size: 13px; font-weight: 700; color: #334155; display: block; margin-bottom: 6px; }
   .assinatura-ajuda { font-size: 12px; color: #64748b; margin-bottom: 8px; }
-  #quadroAssinatura { display: block; width: 100%; height: 180px; background: #fff; border: 2px solid #cbd5e1; border-radius: 10px; touch-action: none; cursor: crosshair; }
+  .assinatura-quadro-wrap { position: relative; }
+  #quadroAssinatura { display: block; width: 100%; height: 180px; background: #fff; border: 2px solid #cbd5e1; border-radius: 10px; touch-action: pan-y; cursor: pointer; }
+  #quadroAssinatura.ativo { touch-action: none; cursor: crosshair; border-color: #2563EB; }
   #quadroAssinatura.assinado { border-color: #22C55E; }
+  .assinatura-ativar { position: absolute; inset: 0; width: 100%; height: 100%; border: none; border-radius: 10px; background: rgba(241,245,249,.72); color: #2563EB; font-size: 16px; font-weight: 800; font-family: inherit; cursor: pointer; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+  .assinatura-ativar span { display: block; font-size: 12px; font-weight: 600; color: #64748b; margin-top: 5px; padding: 0 18px; line-height: 1.45; }
+  .btn-concluir-assinatura { background: #2563EB; color: #fff; border: none; border-radius: 9px; padding: 9px 13px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; }
   .assinatura-acoes { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; }
   .btn-limpar { background: #fff; color: #2563EB; border: 1px solid #bfdbfe; border-radius: 9px; padding: 9px 13px; font-size: 13px; font-weight: 700; cursor: pointer; }
   .assinatura-status { font-size: 12px; color: #b45309; text-align: right; }
@@ -169,6 +174,7 @@ function totalMarcado() {
   }, 0) * 100) / 100;
 }
 let assinaturaDesenhada = false;
+let assinaturaAtiva = false;
 let assinaturaPontos = [];
 let assinaturaDistancia = 0;
 function nomeAssinante() {
@@ -186,9 +192,11 @@ function atualizarTotal() {
   const btnConfRecusa = document.getElementById('btnConfirmarRecusa');
   if (btnConfRecusa) btnConfRecusa.disabled = !assinou;
   if (status) {
-    if (!assinaturaDesenhada) { status.textContent = 'Assine no quadro para autorizar ou não autorizar.'; status.className = 'assinatura-status'; }
+    if (!assinaturaDesenhada && !assinaturaAtiva) { status.textContent = 'Toque no quadro para assinar.'; status.className = 'assinatura-status'; }
+    else if (!assinaturaDesenhada) { status.textContent = 'Assine no quadro para autorizar ou não autorizar.'; status.className = 'assinatura-status'; }
     else if (!marcados.some(Boolean)) { status.textContent = 'Marque ao menos um item para autorizar.'; status.className = 'assinatura-status'; }
     else if (nomeAssinante().length < 2) { status.textContent = 'Informe o nome de quem está assinando.'; status.className = 'assinatura-status'; }
+    else if (assinaturaAtiva) { status.textContent = 'Assinatura pronta — toque em Concluir para travar.'; status.className = 'assinatura-status ok'; }
     else { status.textContent = 'Assinatura pronta.'; status.className = 'assinatura-status ok'; }
   }
 }
@@ -198,17 +206,34 @@ function prepararQuadroAssinatura() {
   const ctx = quadro.getContext('2d');
   ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 5;
   let desenhando = false, ultimo = null;
+  const btnAtivar = document.getElementById('btnAtivarAssinatura');
+  const btnConcluir = document.getElementById('btnConcluirAssinatura');
+  function definirAssinaturaAtiva(ativa) {
+    assinaturaAtiva = ativa;
+    quadro.classList.toggle('ativo', ativa);
+    if (btnAtivar) {
+      btnAtivar.style.display = ativa ? 'none' : 'block';
+      if (!ativa && assinaturaDesenhada) {
+        btnAtivar.innerHTML = 'Assinatura registrada<span>Toque para continuar assinando ou refazer. Rolar a página por aqui não risca o quadro.</span>';
+      }
+    }
+    if (btnConcluir) btnConcluir.style.display = ativa ? 'inline-block' : 'none';
+    atualizarTotal();
+  }
+  if (btnAtivar) btnAtivar.addEventListener('click', function() { definirAssinaturaAtiva(true); });
+  if (btnConcluir) btnConcluir.addEventListener('click', function() { desenhando = false; definirAssinaturaAtiva(false); });
   function posicao(ev) {
     const r = quadro.getBoundingClientRect();
     return { x: (ev.clientX - r.left) * quadro.width / r.width, y: (ev.clientY - r.top) * quadro.height / r.height };
   }
   quadro.addEventListener('pointerdown', function(ev) {
+    if (!assinaturaAtiva) return;
     ev.preventDefault(); quadro.setPointerCapture(ev.pointerId);
     desenhando = true; ultimo = posicao(ev); assinaturaPontos.push(ultimo);
     ctx.beginPath(); ctx.moveTo(ultimo.x, ultimo.y); ctx.lineTo(ultimo.x + 0.1, ultimo.y + 0.1); ctx.stroke();
   });
   quadro.addEventListener('pointermove', function(ev) {
-    if (!desenhando) return;
+    if (!assinaturaAtiva || !desenhando) return;
     ev.preventDefault();
     const p = posicao(ev);
     assinaturaDistancia += Math.hypot(p.x - ultimo.x, p.y - ultimo.y);
@@ -224,7 +249,8 @@ function prepararQuadroAssinatura() {
   document.getElementById('btnLimparAssinatura').addEventListener('click', function() {
     ctx.clearRect(0, 0, quadro.width, quadro.height);
     assinaturaDesenhada = false; assinaturaPontos = []; assinaturaDistancia = 0;
-    quadro.classList.remove('assinado'); atualizarTotal();
+    quadro.classList.remove('assinado');
+    if (!assinaturaAtiva) definirAssinaturaAtiva(true); else atualizarTotal();
   });
   document.getElementById('assinanteNome').addEventListener('input', atualizarTotal);
 }
@@ -295,13 +321,15 @@ function desenharFormulario() {
   } else {
     itens.forEach(function(item, i) { html += htmlItem(item, i); });
   }
-  assinaturaDesenhada = false; assinaturaPontos = []; assinaturaDistancia = 0;
+  assinaturaDesenhada = false; assinaturaAtiva = false; assinaturaPontos = []; assinaturaDistancia = 0;
   html += '<div class="total-linha"><span class="rotulo">Total autorizado</span><span class="total" id="totalAprovado">' + moeda(totalMarcado()) + '</span></div>' +
     '<div class="assinatura-area"><label for="quadroAssinatura">Sua assinatura *</label>' +
-    '<div class="assinatura-ajuda">Assine com o dedo dentro do quadro — a assinatura vale para autorizar ou para não autorizar. No computador, assine com o mouse.</div>' +
-    '<canvas id="quadroAssinatura" width="1000" height="360" aria-label="Quadro para assinar com o dedo"></canvas>' +
+    '<div class="assinatura-ajuda">Toque no quadro para ativar e assine com o dedo — a assinatura vale para autorizar ou para não autorizar. Rolar a página por cima do quadro desativado não risca nada. No computador, assine com o mouse.</div>' +
+    '<div class="assinatura-quadro-wrap"><canvas id="quadroAssinatura" width="1000" height="360" aria-label="Quadro para assinar com o dedo"></canvas>' +
+    '<button type="button" class="assinatura-ativar" id="btnAtivarAssinatura">Toque aqui para assinar<span>O quadro só registra depois deste toque. Pode rolar a página por cima dele sem riscar.</span></button></div>' +
     '<div class="assinatura-acoes"><button type="button" class="btn-limpar" id="btnLimparAssinatura">Limpar e refazer</button>' +
-    '<span class="assinatura-status" id="assinaturaStatus">Assine no quadro para autorizar ou não autorizar.</span></div>' +
+    '<button type="button" class="btn-concluir-assinatura" id="btnConcluirAssinatura" style="display:none">Concluir assinatura</button>' +
+    '<span class="assinatura-status" id="assinaturaStatus">Toque no quadro para assinar.</span></div>' +
     '<div class="assinante-nome"><label for="assinanteNome">Nome de quem está assinando *</label>' +
     '<input id="assinanteNome" maxlength="120" autocomplete="name" value="' + esc(dados.clienteNome || '') + '"></div></div>' +
     '<button class="btn btn-autorizar" id="btnAutorizar" disabled>Autorizar e assinar</button>' +

@@ -2335,7 +2335,7 @@ body.sio-menu-aberto{overflow:hidden}
             <div class="form-row">
                 <div class="form-group">
                     <label for="cliente">Nome do Cliente *:</label>
-                    <input type="text" id="cliente" required placeholder="Nome completo" oninput="this.value = this.value.toUpperCase(); autoSalvarOrcamentoTempoReal();">
+                    <input type="text" id="cliente" required placeholder="Nome completo" oninput="maiusculasMantendoCursor(this); autoSalvarOrcamentoTempoReal();">
                 </div>
                 <div class="form-group">
                     <label for="cpfCnpj">CPF / CNPJ:</label>
@@ -2352,11 +2352,11 @@ body.sio-menu-aberto{overflow:hidden}
             <div class="form-row">
                 <div class="form-group half">
                     <label for="veiculo">Veículo (Modelo) *:</label>
-                    <input type="text" id="veiculo" required placeholder="Ex: ONIX" oninput="this.value = this.value.toUpperCase(); autoSalvarOrcamentoTempoReal();">
+                    <input type="text" id="veiculo" required placeholder="Ex: ONIX" oninput="maiusculasMantendoCursor(this); autoSalvarOrcamentoTempoReal();">
                 </div>
                 <div class="form-group half">
                     <label for="placa">Placa *:</label>
-                    <input type="text" id="placa" required placeholder="ABC1234" minlength="7" maxlength="7" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7); autoSalvarOrcamentoTempoReal();" onchange="preencherPelaPlaca()">
+                    <input type="text" id="placa" required placeholder="ABC1234" minlength="7" maxlength="7" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" oninput="maiusculasMantendoCursor(this, function(v) { return v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7); }); autoSalvarOrcamentoTempoReal();" onchange="preencherPelaPlaca()">
                 </div>
             </div>
             <div class="form-row">
@@ -2366,7 +2366,7 @@ body.sio-menu-aberto{overflow:hidden}
                 </div>
                 <div class="form-group third">
                     <label for="cor">Cor:</label>
-                    <input type="text" id="cor" placeholder="PRATA" oninput="this.value = this.value.toUpperCase(); autoSalvarOrcamentoTempoReal();">
+                    <input type="text" id="cor" placeholder="PRATA" oninput="maiusculasMantendoCursor(this); autoSalvarOrcamentoTempoReal();">
                 </div>
                 <div class="form-group third">
                     <label for="km">KM:</label>
@@ -2418,7 +2418,7 @@ body.sio-menu-aberto{overflow:hidden}
                         <tr>
                             <td>
                                 <div class="input-descricao-wrapper">
-                                    <input type="text" placeholder="EX: PARACHOQUE DIANTEIRO" required onfocus="validarDadosAntesDoItem(this, false)" oninput="if (!validarDadosAntesDoItem(this, true)) return; this.value = this.value.toUpperCase(); this.dataset.v = this.value; autoSalvarOrcamentoTempoReal();">
+                                    <input type="text" placeholder="EX: PARACHOQUE DIANTEIRO" required onfocus="validarDadosAntesDoItem(this, false)" oninput="if (!validarDadosAntesDoItem(this, true)) return; maiusculasMantendoCursor(this); this.dataset.v = this.value; autoSalvarOrcamentoTempoReal();">
                                 </div>
                                 <div class="checkboxes-row-mobile">
                                     <label class="checkbox-item-mobile">
@@ -2849,7 +2849,7 @@ body.sio-menu-aberto{overflow:hidden}
             <div class="form-row">
                 <div class="form-group">
                     <label for="agLivreCliente">Cliente:</label>
-                    <input type="text" id="agLivreCliente" placeholder="Nome completo" oninput="this.value = this.value.toUpperCase();">
+                    <input type="text" id="agLivreCliente" placeholder="Nome completo" oninput="maiusculasMantendoCursor(this);">
                 </div>
             </div>
             <div class="form-row">
@@ -2859,13 +2859,13 @@ body.sio-menu-aberto{overflow:hidden}
                 </div>
                 <div class="form-group half">
                     <label for="agLivrePlaca">Placa:</label>
-                    <input type="text" id="agLivrePlaca" maxlength="7" autocomplete="off" placeholder="ABC1234" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '');">
+                    <input type="text" id="agLivrePlaca" maxlength="7" autocomplete="off" placeholder="ABC1234" oninput="maiusculasMantendoCursor(this, function(v) { return v.toUpperCase().replace(/[^A-Z0-9]/g, ''); });">
                 </div>
             </div>
             <div class="form-row">
                 <div class="form-group">
                     <label for="agLivreVeiculo">Veículo:</label>
-                    <input type="text" id="agLivreVeiculo" placeholder="Ex: ONIX" oninput="this.value = this.value.toUpperCase();">
+                    <input type="text" id="agLivreVeiculo" placeholder="Ex: ONIX" oninput="maiusculasMantendoCursor(this);">
                 </div>
             </div>
         </div>
@@ -2949,7 +2949,7 @@ body.sio-menu-aberto{overflow:hidden}
             <div class="form-row">
                 <div class="form-group">
                     <label for="cadClienteNome">Nome:</label>
-                    <input type="text" id="cadClienteNome" placeholder="Nome completo" oninput="this.value = this.value.toUpperCase();">
+                    <input type="text" id="cadClienteNome" placeholder="Nome completo" oninput="maiusculasMantendoCursor(this);">
                 </div>
             </div>
             <div class="form-row">
@@ -2965,11 +2965,11 @@ body.sio-menu-aberto{overflow:hidden}
             <div class="form-row">
                 <div class="form-group half">
                     <label for="cadClienteModelo">Modelo do veículo:</label>
-                    <input type="text" id="cadClienteModelo" placeholder="Ex: ONIX" autocomplete="off" oninput="this.value = this.value.toUpperCase();">
+                    <input type="text" id="cadClienteModelo" placeholder="Ex: ONIX" autocomplete="off" oninput="maiusculasMantendoCursor(this);">
                 </div>
                 <div class="form-group half">
                     <label for="cadClientePlaca">Placa:</label>
-                    <input type="text" id="cadClientePlaca" placeholder="ABC1234" maxlength="7" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7);">
+                    <input type="text" id="cadClientePlaca" placeholder="ABC1234" maxlength="7" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" oninput="maiusculasMantendoCursor(this, function(v) { return v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7); });">
                 </div>
             </div>
             <button type="button" class="sio-btn sio-btn-primary" onclick="salvarClienteCadastro()">Salvar cliente</button>
@@ -5125,7 +5125,7 @@ body.sio-menu-aberto{overflow:hidden}
                 <tr>
                     <td>
                         <div class="input-descricao-wrapper">
-                            <input type="text" placeholder="EX: PARACHOQUE DIANTEIRO" required onfocus="validarDadosAntesDoItem(this, false)" oninput="if (!validarDadosAntesDoItem(this, true)) return; this.value = this.value.toUpperCase(); this.dataset.v = this.value; autoSalvarOrcamentoTempoReal();">
+                            <input type="text" placeholder="EX: PARACHOQUE DIANTEIRO" required onfocus="validarDadosAntesDoItem(this, false)" oninput="if (!validarDadosAntesDoItem(this, true)) return; maiusculasMantendoCursor(this); this.dataset.v = this.value; autoSalvarOrcamentoTempoReal();">
                         </div>
                         <div class="checkboxes-row-mobile">
                             <label class="checkbox-item-mobile">
@@ -5216,15 +5216,70 @@ body.sio-menu-aberto{overflow:hidden}
         sincronizarLinhaSeguradora(linha, elemento);
     }
 
-    function adicionarLinha() {
+
+    // Maiúsculas sem o cursor fugir para o fim: guarda a posição onde a
+    // oficina colocou o cursor (corrigindo letra no meio da descrição)
+    // e restaura depois de transformar o texto.
+    function maiusculasMantendoCursor(campo, transformar) {
+        const inicio = campo.selectionStart;
+        const fim = campo.selectionEnd;
+        const novo = transformar ? transformar(campo.value) : campo.value.toUpperCase();
+        if (novo !== campo.value) campo.value = novo;
+        if (inicio !== null && inicio !== undefined) {
+            try {
+                campo.setSelectionRange(Math.min(inicio, novo.length),
+                    Math.min(fim === null || fim === undefined ? inicio : fim, novo.length));
+            } catch (e) {}
+        }
+        return campo.value;
+    }
+
+    function campoDescricaoItem(linha) {
+        return linha ? linha.querySelector('.input-descricao-wrapper input[type="text"]') : null;
+    }
+
+    // Item em branco = descrição vazia (linha comum; cascata tem nome)
+    function itemEmBrancoExistente() {
+        const linhas = document.querySelectorAll('#tabelaPecas tbody tr');
+        for (let i = 0; i < linhas.length; i++) {
+            const campo = campoDescricaoItem(linhas[i]);
+            if (campo && !campo.value.trim()) return campo;
+        }
+        return null;
+    }
+
+    // Cursor no campo, com o campo alinhado/visível na tela (centro,
+    // sem ficar escondido atrás de barra ou teclado)
+    function focarDescricaoItem(campo) {
+        if (!campo) return;
+        try { campo.focus({ preventScroll: true }); } catch (e) { campo.focus(); }
+        const alinhar = function() {
+            try { campo.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+            catch (e) { campo.scrollIntoView(); }
+        };
+        alinhar();
+        setTimeout(alinhar, 250);
+    }
+
+    function adicionarLinha(opcoes) {
+
         const tbody = document.querySelector('#tabelaPecas tbody');
-        if (!tbody) return;
+        if (!tbody) return null;
+        const interno = !!(opcoes && opcoes.interno);
+        if (!interno) {
+            const emBranco = itemEmBrancoExistente();
+            if (emBranco) {
+                alert('Já existe um item em branco. Descreva esse item antes de adicionar outro.');
+                focarDescricaoItem(emBranco);
+                return null;
+            }
+        }
         const novaLinha = document.createElement('tr');
        
         novaLinha.innerHTML = `
             <td>
                 <div class="input-descricao-wrapper">
-                    <input type="text" placeholder="EX: PARA-LAMA" required onfocus="validarDadosAntesDoItem(this, false)" oninput="if (!validarDadosAntesDoItem(this, true)) return; this.value = this.value.toUpperCase(); this.dataset.v = this.value; autoSalvarOrcamentoTempoReal();">
+                    <input type="text" placeholder="EX: PARA-LAMA" required onfocus="validarDadosAntesDoItem(this, false)" oninput="if (!validarDadosAntesDoItem(this, true)) return; maiusculasMantendoCursor(this); this.dataset.v = this.value; autoSalvarOrcamentoTempoReal();">
                 </div>
                 <div class="checkboxes-row-mobile">
                     <label class="checkbox-item-mobile">
@@ -5261,6 +5316,8 @@ body.sio-menu-aberto{overflow:hidden}
         `;
         tbody.appendChild(novaLinha);
         autoSalvarOrcamentoTempoReal();
+        if (!interno) focarDescricaoItem(campoDescricaoItem(novaLinha));
+        return novaLinha;
     }
 
     function removerLinha(botao) {
@@ -5269,7 +5326,7 @@ body.sio-menu-aberto{overflow:hidden}
         if (tbody && tbody.rows.length > 1) {
             if (typeof removerCascataDoPai === 'function') removerCascataDoPai(linha);
             linha.remove();
-            if (!tbody.rows.length) adicionarLinha();
+            if (!tbody.rows.length) adicionarLinha({ interno: true });
             calcularTotal();
             autoSalvarOrcamentoTempoReal();
         } else {
@@ -6458,7 +6515,7 @@ body.sio-menu-aberto{overflow:hidden}
                     novaLinha.innerHTML = `
                         <td>
                             <div class="input-descricao-wrapper">
-                                <input type="text" value="${item.descricao}" required onfocus="validarDadosAntesDoItem(this, false)" oninput="if (!validarDadosAntesDoItem(this, true)) return; this.value = this.value.toUpperCase(); this.dataset.v = this.value; autoSalvarOrcamentoTempoReal();">
+                                <input type="text" value="${item.descricao}" required onfocus="validarDadosAntesDoItem(this, false)" oninput="if (!validarDadosAntesDoItem(this, true)) return; maiusculasMantendoCursor(this); this.dataset.v = this.value; autoSalvarOrcamentoTempoReal();">
                             </div>
                             <div class="checkboxes-row-mobile">
                                 <label class="checkbox-item-mobile ${item.troca ? 'ativo' : ''}"><span class="check-icon">✓</span>Troca<input type="checkbox" name="troca" ${item.troca ? 'checked' : ''} style="display:none;" onchange="atualizarOperacaoLinha(this); autoSalvarOrcamentoTempoReal();"></label>
@@ -7714,6 +7771,20 @@ body.sio-menu-aberto{overflow:hidden}
             // depois da conferência de item repetido (que roda logo em seguida)
             setTimeout(function() { aplicarCascataLinha(linha); }, 0);
             autoSalvarOrcamentoTempoReal();
+        });
+        // Descrição digitada com Troca/R&I já marcados: a hora da peça
+        // (inclusive peça em cascata lançada na mão) entra automática
+        // assim que o nome é reconhecido, sem esperar sair do campo.
+        // Hora ajustada manualmente (dataset.manual) nunca é sobrescrita.
+        corpo.addEventListener('input', function(ev) {
+            const campo = ev.target;
+            if (!perfilSeguradoraAtivo() || !campo || campo.type !== 'text') return;
+            const linha = campo.closest('tr');
+            if (!linha || !linha.querySelector('.ops-seg')) return;
+            if (!opMarcadaSeguradora(linha, 'troca') && !opMarcadaSeguradora(linha, 'ri')) return;
+            aplicarHorasPadraoSeguradora(linha);
+            refletirLinhaSeguradora(linha);
+            recalcularMOSeguradora(linha);
         });
         aplicarPerfilOficina();
     }
@@ -9509,7 +9580,7 @@ body.sio-menu-aberto{overflow:hidden}
             return inp && !inp.value.trim();
         });
         if (!linha) {
-            adicionarLinha();
+            adicionarLinha({ interno: true });
             const todas = document.querySelectorAll('#tabelaPecas tbody tr');
             linha = todas[todas.length - 1];
         }
@@ -9534,6 +9605,13 @@ body.sio-menu-aberto{overflow:hidden}
                 atualizarOperacaoLinha(chk);
             }
         });
+        // Peça falada (inclusive em cascata) com Troca/R&I: hora automática
+        if (typeof aplicarHorasPadraoSeguradora === 'function' && perfilSeguradoraAtivo()) {
+            prepararLinhaSeguradora(linha);
+            aplicarHorasPadraoSeguradora(linha);
+            refletirLinhaSeguradora(linha);
+            recalcularMOSeguradora(linha);
+        }
         autoSalvarOrcamentoTempoReal();
     }
 
@@ -9684,7 +9762,7 @@ body.sio-menu-aberto{overflow:hidden}
     }
 
     function criarLinhaCascata(nome, uidPai, pai) {
-        adicionarLinha();
+        adicionarLinha({ interno: true });
         const tbody = document.querySelector('#tabelaPecas tbody');
         const nova = tbody.lastElementChild;
         let ref = pai;
