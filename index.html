@@ -8704,10 +8704,50 @@ body.sio-menu-aberto{overflow:hidden}
         if (passo === 5) atualizarResumoChecklist();
     }
 
+    // Avançar/Anterior percorre as vistas de Avarias antes de trocar de passo:
+    // Início -> Frente -> L. Direito -> L. Esquerdo -> Traseira -> Teto -> Fotos -> Dados -> Resumo
+    const ORDEM_VISTAS_AVARIAS = ['frente', 'lado_direito', 'lado_esquerdo', 'traseira', 'cima'];
+
+    function selecionarVistaAvaria(vista) {
+        const indice = ORDEM_VISTAS_AVARIAS.indexOf(vista);
+        const tab = document.querySelectorAll('.avaria-tab')[indice];
+        if (tab) mudarAvariaTab(tab, vista);
+    }
+
     function navegarPasso(direcao) {
+        if (direcao > 0) {
+            if (passoAtualChecklist === 1) {
+                selecionarVistaAvaria('frente');
+                mudarPassoChecklist(2);
+                return;
+            }
+            if (passoAtualChecklist === 2) {
+                const indice = ORDEM_VISTAS_AVARIAS.indexOf(vistaSelecionada);
+                if (indice >= 0 && indice < ORDEM_VISTAS_AVARIAS.length - 1) {
+                    selecionarVistaAvaria(ORDEM_VISTAS_AVARIAS[indice + 1]);
+                    return;
+                }
+                mudarPassoChecklist(3);
+                return;
+            }
+        } else if (direcao < 0) {
+            if (passoAtualChecklist === 3) {
+                mudarPassoChecklist(2);
+                selecionarVistaAvaria('cima');
+                return;
+            }
+            if (passoAtualChecklist === 2) {
+                const indice = ORDEM_VISTAS_AVARIAS.indexOf(vistaSelecionada);
+                if (indice > 0) {
+                    selecionarVistaAvaria(ORDEM_VISTAS_AVARIAS[indice - 1]);
+                    return;
+                }
+                mudarPassoChecklist(1);
+                return;
+            }
+        }
         let np = passoAtualChecklist + direcao;
         if (np >= 1 && np <= 5) mudarPassoChecklist(np);
-
     }
 
     function mudarAvariaTab(tabElement, vista) {
@@ -10624,13 +10664,22 @@ button.patio-cont.ativo span{font-weight:700}
   }
   #orcamentoForm #tabelaPecas tbody td {
     /* tudo alinhado pelo topo: descrição, operações, valores e lixeira
-       começam na mesma altura */
-    display: flex; align-items: flex-start; flex-wrap: wrap; gap: 6px 10px;
+       começam na mesma altura. O respiro vertical (22px) é o espaço dos
+       rótulos flutuantes Valor Peça/Mão de Obra quando os valores quebram
+       para a linha de baixo: sem ele, os rótulos subiam sobre o selo
+       "Autorizado pelo cliente"/"Não autorizado" (foto do Igor 20/12). */
+    display: flex; align-items: flex-start; flex-wrap: wrap; gap: 22px 10px;
   }
   /* Descrição flexível à esquerda, com fôlego (espaço do total removido
-     e dos campos de valor menores vai para ela) */
-  #orcamentoForm .input-descricao-wrapper { flex: 1 1 280px; min-width: 200px; width: auto; }
-  #orcamentoForm .input-descricao-wrapper input { height: 40px; padding: 8px 12px; }
+     e dos campos de valor menores vai para ela). Coluna própria: o selo
+     de aprovação fica em linha dele, abaixo da descrição, sem sobrepor
+     rótulos nem campos de valor. */
+  #orcamentoForm .input-descricao-wrapper {
+    flex: 1 1 280px; min-width: 200px; width: auto;
+    display: flex; flex-direction: column; align-items: flex-start;
+  }
+  #orcamentoForm .input-descricao-wrapper input { height: 40px; padding: 8px 12px; align-self: stretch; }
+  #orcamentoForm .aprovacao-marca { margin-top: 6px; line-height: 1.35; }
   /* Operações Troca / Reparo / Pintura como botões na linha */
   #orcamentoForm .checkboxes-row-mobile {
     flex: none; gap: 6px; background: transparent; padding: 0; margin: 0;
@@ -10733,7 +10782,9 @@ button.patio-cont.ativo span{font-weight:700}
 }
 /* Notebook menor (1024–1365px): a linha do item encolhe sem quebrar */
 @media (min-width: 1024px) and (max-width: 1365px) {
-  #orcamentoForm #tabelaPecas tbody td { gap: 6px; }
+  /* respiro vertical mantido: é o espaço dos rótulos flutuantes dos
+     valores quando eles quebram de linha (não pode voltar a 6px) */
+  #orcamentoForm #tabelaPecas tbody td { gap: 22px 6px; }
   #orcamentoForm .input-descricao-wrapper { flex-basis: 220px; min-width: 150px; }
   #orcamentoForm .checkbox-item-mobile { padding: 0 8px; font-size: 12px; }
   #orcamentoForm .check-icon { display: none; }
