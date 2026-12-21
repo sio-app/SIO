@@ -11839,6 +11839,11 @@ button.patio-cont.ativo span{font-weight:700}
 .fin-form label{display:block;font:600 13px inherit;color:#334155;margin:12px 0 5px}
 .fin-form input,.fin-form select{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:11px;padding:12px;font:400 16px inherit;background:#fff}
 .fin-form .dupla{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#finFRecLab{display:flex;align-items:center;gap:10px;min-height:48px;margin:14px 0 4px;padding:9px 10px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;font-size:14px;color:#1e293b;cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent}
+#finFRec{appearance:none;-webkit-appearance:none;width:26px;height:26px;flex:0 0 auto;margin:0;padding:0;border:2px solid #94a3b8;border-radius:7px;background:#fff;cursor:pointer;position:relative;box-sizing:border-box;pointer-events:auto}
+#finFRec:checked{background:#2563eb;border-color:#2563eb}
+#finFRec:checked::after{content:'\2713';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;font-weight:800;line-height:1}
+#finFRecLab:has(#finFRec:checked){border-color:#2563eb;background:#eff6ff}
 .fin-foto{max-width:100%;border-radius:14px;margin:10px 0}
 .fin-aviso{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;border-radius:12px;padding:12px;font-size:13px;margin:10px 0}
 @media(min-width:1024px){#modalFinanceiro{left:280px}#modalFinanceiro .fin-grade{grid-template-columns:repeat(4,1fr)}}
@@ -11854,6 +11859,7 @@ button.patio-cont.ativo span{font-weight:700}
    <button type="button" class="fin-btn sec" onclick="finNovaDespesa()">+ Lançar despesa</button>
   </div>
   <input type="file" id="finFotoInput" accept="image/*" capture="environment" style="display:none" onchange="finFotoEscolhida(this)">
+  <input type="file" id="finGaleriaInput" accept="image/*" style="display:none" onchange="finFotoEscolhida(this)">
   <div class="fin-abas">
    <button type="button" class="fin-aba ativa" data-aba="despesas" onclick="finAba('despesas')">Despesas</button>
    <button type="button" class="fin-aba" data-aba="pagar" onclick="finAba('pagar')">Contas a pagar</button>
@@ -11870,7 +11876,8 @@ button.patio-cont.ativo span{font-weight:700}
   <div id="finCameraErro" class="fin-cam-aviso"></div>
   <video id="finCameraVideo" autoplay playsinline muted></video>
   <button type="button" class="fin-btn" style="width:100%;margin-top:14px" onclick="finCapturarNota()">Tirar foto</button>
-  <button type="button" class="fin-btn sec" style="width:100%;margin-top:10px" onclick="document.getElementById('finFotoInput').click()">Usar câmera/galeria do aparelho</button>
+  <button type="button" class="fin-btn sec" style="width:100%;margin-top:10px" onclick="document.getElementById('finGaleriaInput').click()">Escolher da galeria</button>
+  <button type="button" class="fin-btn sec" style="width:100%;margin-top:10px" onclick="document.getElementById('finFotoInput').click()">Usar câmera do aparelho</button>
  </div>
 </div>
 <div id="modalFinForm" class="modal" style="display:none">
@@ -11885,7 +11892,7 @@ button.patio-cont.ativo span{font-weight:700}
    <label>Fornecedor / descrição</label><input id="finFForn" type="text" placeholder="Ex.: Autopeças Silva">
    <label>Categoria</label><select id="finFCat"></select>
    <label>Situação</label><select id="finFSit"><option value="pago">Pago</option><option value="apagar">A pagar</option></select>
-   <label id="finFRecLab"><input type="checkbox" id="finFRec" style="width:auto"> Repetir todo mês (recorrente)</label>
+   <label id="finFRecLab" for="finFRec"><input type="checkbox" id="finFRec"><span>Repetir todo mês (recorrente)</span></label>
    <div id="finFormAviso"></div>
    <button type="button" class="fin-btn" style="width:100%;margin-top:16px" onclick="finSalvarForm()">Confirmar lançamento</button>
    <button type="button" class="fin-btn sec" id="finFExcluir" style="width:100%;margin-top:10px;display:none" onclick="finExcluirForm()">Excluir lançamento</button>
