@@ -11858,7 +11858,6 @@ button.patio-cont.ativo span{font-weight:700}
    <button type="button" class="fin-btn" onclick="finAbrirCamera()">📷 Fotografar nota</button>
    <button type="button" class="fin-btn sec" onclick="finNovaDespesa()">+ Lançar despesa</button>
   </div>
-  <input type="file" id="finFotoInput" accept="image/*" capture="environment" style="display:none" onchange="finFotoEscolhida(this)">
   <input type="file" id="finGaleriaInput" accept="image/*" style="display:none" onchange="finFotoEscolhida(this)">
   <div class="fin-abas">
    <button type="button" class="fin-aba ativa" data-aba="despesas" onclick="finAba('despesas')">Despesas</button>
@@ -11877,7 +11876,6 @@ button.patio-cont.ativo span{font-weight:700}
   <video id="finCameraVideo" autoplay playsinline muted></video>
   <button type="button" class="fin-btn" style="width:100%;margin-top:14px" onclick="finCapturarNota()">Tirar foto</button>
   <button type="button" class="fin-btn sec" style="width:100%;margin-top:10px" onclick="document.getElementById('finGaleriaInput').click()">Escolher da galeria</button>
-  <button type="button" class="fin-btn sec" style="width:100%;margin-top:10px" onclick="document.getElementById('finFotoInput').click()">Usar câmera do aparelho</button>
  </div>
 </div>
 <div id="modalFinForm" class="modal" style="display:none">
@@ -12118,6 +12116,8 @@ button.patio-cont.ativo span{font-weight:700}
  function formBase(situacao){
   editandoId=null;
   document.getElementById('finFValor').value='';
+  document.getElementById('finFValor').style.border='';
+  document.getElementById('finFValor').style.background='';
   document.getElementById('finFData').value=hojeISO();
   document.getElementById('finFVenc').value=hojeISO();
   document.getElementById('finFForn').value='';
@@ -12189,29 +12189,78 @@ button.patio-cont.ativo span{font-weight:700}
   }catch(e){}
  }
  function parseNota(texto){
-  var t=String(texto||'');
-  var valores=[];
-  var re=/(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})/g,m;
-  while((m=re.exec(t))!==null){
-   var v=parseFloat(m[1].replace(/\./g,'').replace(',','.'));
-   if(v>0)valores.push({v:v,idx:m.index});
+  var bruto=String(texto||'');
+  // Normaliza confusoes comuns do OCR sem destruir o texto: RS/R5 -> R$, virgula decimal mantida.
+  var t=bruto.replace(/\bR\s*[\$5S§]\s*/gi,'R$ ').replace(/[|]/g,'1');
+  function num(txt){
+   var x=String(txt).replace(/\s/g,'');
+   if(/,\d{2}$/.test(x))x=x.replace(/\./g,'').replace(',','.');
+   else x=x.replace(/,/g,'');
+   var v=parseFloat(x);
+   return (isFinite(v)&&v>0&&v<=1000000)?arred(v):0;
   }
-  var total=0;
-  var mt=t.match(/(?:valor\s*total|total\s*a\s*pagar|total|valor\s*pago)[^\d]{0,20}(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})/i);
-  if(mt)total=parseFloat(mt[1].replace(/\./g,'').replace(',','.'));
-  else if(valores.length)total=Math.max.apply(null,valores.map(function(x){return x.v;}));
+  // Valores com centavos: 1.234,56 / 1234,56 / 1234.56 / 1 234,56
+  var reValor=/(?:R\$\s*)?(\d{1,3}(?:[.\s]\d{3})*,\d{2}|\d+,\d{2}|\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2})/g;
+  var valores=[],m;
+  while((m=reValor.exec(t))!==null){
+   var v=num(m[1]);if(!v)continue;
+   var antes=t.slice(Math.max(0,m.index-28),m.index).toLowerCase();
+   var penalidade=/(troco|desconto|recebido|dinheiro|cart[aã]o|pix|qtd|quantidade|unit[aá]rio|item)/.test(antes)?1:0;
+   valores.push({v:v,idx:m.index,penalidade:penalidade,rs:/R\$\s*$/.test(t.slice(Math.max(0,m.index-4),m.index+3))||/^R\$/.test(m[0])});
+  }
+  // Procura o total pela palavra-chave (prioridade), nao simplesmente o maior numero.
+  var chaves=[
+   {re:/valor\s*total|total\s*(?:geral|da\s*nota|do\s*cupom|a\s*pagar)|valor\s*a\s*pagar|total\s*a\s*receber/i,peso:100},
+   {re:/valor\s*(?:pago|l[ií]quido)|l[ií]quido\s*a\s*pagar/i,peso:90},
+   {re:/\btotal\b/i,peso:80},
+   {re:/\ba\s*pagar\b/i,peso:70},
+   {re:/subtotal/i,peso:40}
+  ];
+  var total=0,confianca='',melhorPeso=0;
+  chaves.forEach(function(ch){
+   var mm,rx=new RegExp(ch.re.source,'gi');
+   while((mm=rx.exec(t))!==null){
+    var trecho=t.slice(mm.index,mm.index+90);
+    var mv=trecho.match(/(?:R\$\s*)?(\d{1,3}(?:[.\s]\d{3})*,\d{2}|\d+,\d{2}|\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2})/);
+    if(mv){
+     var vv=num(mv[1]);
+     if(vv&&ch.peso>melhorPeso){total=vv;melhorPeso=ch.peso;confianca=ch.peso>=70?'total':'subtotal';}
+    }
+   }
+  });
+  if(!total&&valores.length){
+   // Sem palavra-chave: maior valor plausivel, evitando troco/desconto/recebido e premiando repeticao.
+   var freq={};valores.forEach(function(x){freq[x.v]=(freq[x.v]||0)+1;});
+   var candidatos=valores.slice().sort(function(a,b){
+    var pa=a.v*(a.penalidade?0.35:1)*(1+0.15*(freq[a.v]-1))*(a.rs?1.1:1);
+    var pb=b.v*(b.penalidade?0.35:1)*(1+0.15*(freq[b.v]-1))*(b.rs?1.1:1);
+    return pb-pa;
+   });
+   total=candidatos[0].v;confianca='maior';
+  }
   var data='';
-  var md=t.match(/(\d{2})[\/\-](\d{2})[\/\-](\d{4})/);
-  if(md)data=md[3]+'-'+md[2]+'-'+md[1];
-  var linhas=t.split(/\n/).map(function(s){return s.trim();}).filter(function(s){return s.length>=4&&/[A-Za-zÀ-ú]{3}/.test(s);});
-  var forn=linhas.length?linhas[0].slice(0,60):'';
-  var baixo=t.toLowerCase(), cat='Outros';
-  if(/autope|pe[çc]a|filtro|pastilha|amortecedor/.test(baixo))cat='Peças';
-  else if(/tinta|lixa|material|verniz|massa/.test(baixo))cat='Material';
-  else if(/energia|aluguel|[áa]gua|internet|telefone/.test(baixo))cat='Contas e aluguel';
-  else if(/imposto|das|darf|tributo/.test(baixo))cat='Impostos';
+  var md=t.match(/\b(\d{2})[\/\-.](\d{2})[\/\-.](\d{4}|\d{2})\b/);
+  if(md){
+   var dd=+md[1],mo=+md[2],aa=+md[3];if(aa<100)aa+=2000;
+   if(dd>=1&&dd<=31&&mo>=1&&mo<=12&&aa>=2015&&aa<=2100)
+    data=aa+'-'+String(mo).padStart(2,'0')+'-'+String(dd).padStart(2,'0');
+  }
+  var linhas=bruto.split(/\n/).map(function(x){return x.trim();})
+   .filter(function(x){return x.length>=4&&/[A-Za-zÀ-ú]{3}/.test(x);});
+  var lixo=/documento\s+auxiliar|cupom\s+fiscal|nota\s+fiscal|consumidor|cnpj|cpf|endere[cç]o|telefone|www\.|chave\s+de\s+acesso|protocolo|autoriza/i;
+  var forn='';
+  for(var i=0;i<Math.min(linhas.length,8);i++){
+   if(lixo.test(linhas[i]))continue;
+   forn=linhas[i].replace(/\s+/g,' ').slice(0,60);break;
+  }
+  var baixo=t.toLowerCase(),cat='Outros';
+  if(/autope|pe[çc]a|filtro|pastilha|amortecedor|bateria|pneu/.test(baixo))cat='Peças';
+  else if(/tinta|lixa|material|verniz|massa|solvente/.test(baixo))cat='Material';
+  else if(/energia|aluguel|[áa]gua|internet|telefone|condom[ií]nio/.test(baixo))cat='Contas e aluguel';
+  else if(/imposto|\bdas\b|darf|tributo/.test(baixo))cat='Impostos';
   if(dados.categorias.indexOf(cat)<0)cat=dados.categorias[dados.categorias.length-1];
-  return {valor:arred(total),data:data,fornecedor:forn,categoria:cat};
+  var resumo=linhas.filter(function(x){return /total|valor|pagar|pago|R\$/i.test(x);}).slice(0,4).join(' | ').slice(0,320);
+  return {valor:arred(total),data:data,fornecedor:forn,categoria:cat,confianca:confianca,resumo:resumo};
  }
  window.finParseNota=parseNota;
  function abrirConferenciaFoto(canvas,dataUrl){
@@ -12263,7 +12312,7 @@ button.patio-cont.ativo span{font-weight:700}
   erro.style.display='none';erro.textContent='';
   modal.style.display='block';
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
-   erro.textContent='A câmera direta não está disponível neste navegador. Use o botão abaixo, câmera/galeria do aparelho.';
+   erro.textContent='A câmera direta não está disponível neste navegador. Escolha a foto da nota na galeria, no botão abaixo.';
    erro.style.display='block';return;
   }
   navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:'environment'}},audio:false})
@@ -12274,7 +12323,7 @@ button.patio-cont.ativo span{font-weight:700}
    v.srcObject=stream;
    var pr=v.play();if(pr&&pr.catch)pr.catch(function(){});
   }).catch(function(){
-   erro.textContent='Não consegui abrir a câmera traseira. Verifique a permissão da câmera ou use o botão abaixo, câmera/galeria do aparelho.';
+   erro.textContent='Não consegui abrir a câmera traseira. Verifique a permissão da câmera ou escolha a foto da nota na galeria, no botão abaixo.';
    erro.style.display='block';
   });
  };
@@ -12282,7 +12331,7 @@ button.patio-cont.ativo span{font-weight:700}
   var v=document.getElementById('finCameraVideo');
   if(!v||!v.videoWidth){
    var erro=document.getElementById('finCameraErro');
-   erro.textContent='A câmera ainda não abriu. Aguarde um instante ou use o botão câmera/galeria do aparelho.';
+   erro.textContent='A câmera ainda não abriu. Aguarde um instante ou escolha a foto da nota na galeria.';
    erro.style.display='block';return;
   }
   try{
@@ -12295,30 +12344,104 @@ button.patio-cont.ativo span{font-weight:700}
    abrirConferenciaFoto(cv,dataUrl);
   }catch(e){finFecharCamera();erroFotoNota('Não consegui capturar a foto da nota.');}
  };
+ function prepararParaOCR(origem,opcoes){
+  opcoes=opcoes||{};
+  var sx=0,sy=0,sw=origem.width,sh=origem.height;
+  if(opcoes.recorteInferior){sy=Math.round(sh*0.38);sh=sh-sy;}
+  var alvo=1800;
+  var escala=Math.min(2.2,Math.max(1,alvo/Math.max(sw,1)));
+  if(Math.max(sw,sh)*escala>2400)escala=2400/Math.max(sw,sh);
+  var cv=document.createElement('canvas');
+  cv.width=Math.max(1,Math.round(sw*escala));cv.height=Math.max(1,Math.round(sh*escala));
+  var ctx=cv.getContext('2d');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+  if(opcoes.girar180){ctx.translate(cv.width,cv.height);ctx.rotate(Math.PI);}
+  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  ctx.drawImage(origem,sx,sy,sw,sh,0,0,cv.width,cv.height);
+  try{
+   var img=ctx.getImageData(0,0,cv.width,cv.height),d=img.data;
+   for(var i=0;i<d.length;i+=4){
+    var g=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
+    g=(g-128)*1.45+128; // contraste
+    if(opcoes.binario)g=g>175?255:0;
+    g=g<0?0:(g>255?255:g);
+    d[i]=d[i+1]=d[i+2]=g;d[i+3]=255;
+   }
+   ctx.putImageData(img,0,0);
+  }catch(e){}
+  return cv;
+ }
  function lerNotaOCR(canvas){
-  function falhou(){
-   document.getElementById('finFormAviso').innerHTML='<div class="fin-aviso">Não consegui ler a nota automaticamente. Confira a foto e preencha os campos — o lançamento é o mesmo.</div>';
+  var campoValor=document.getElementById('finFValor');
+  function aviso(html){document.getElementById('finFormAviso').innerHTML=html;}
+  function destacarValor(ruim){
+   campoValor.style.border=ruim?'2px solid #f59e0b':'';
+   campoValor.style.background=ruim?'#fffbeb':'';
+   if(ruim){try{campoValor.focus();campoValor.select();}catch(e){}}
   }
-  function rodar(){
-   if(!window.Tesseract){falhou();return;}
-   window.Tesseract.recognize(canvas,'por').then(function(res){
+  function falhou(resumo){
+   destacarValor(true);
+   aviso('<div class="fin-aviso" style="background:#fffbeb;border-color:#fde68a;color:#92400e"><b>Não consegui identificar o valor com segurança.</b> Confira a foto e digite o valor no campo destacado.'+
+    (resumo?'<br><span style="font-size:12px">Texto lido: '+esc(resumo)+'</span>':'')+
+    '<br><span style="font-size:12px">Dica: foto reta, nota inteira, boa luz e sem sombra ajuda muito a leitura.</span></div>');
+  }
+  function aplicar(p){
+   if(p.valor>0)campoValor.value=String(p.valor.toFixed(2)).replace('.',',');
+   if(p.data){document.getElementById('finFData').value=p.data;document.getElementById('finFVenc').value=p.data;}
+   if(p.fornecedor)document.getElementById('finFForn').value=p.fornecedor;
+   preencherCategorias(p.categoria);
+   if(p.confianca==='total'){
+    destacarValor(false);
+    aviso('<div class="fin-aviso">Valor lido do <b>total da nota</b>. <b>Confira valor, data e fornecedor antes de confirmar.</b></div>');
+   }else if(p.valor>0){
+    destacarValor(true);
+    aviso('<div class="fin-aviso" style="background:#fffbeb;border-color:#fde68a;color:#92400e">Não achei a palavra <b>total</b> na leitura; usei o maior valor plausível. <b>Confira o campo destacado com a foto.</b>'+
+     (p.resumo?'<br><span style="font-size:12px">Texto lido: '+esc(p.resumo)+'</span>':'')+'</div>');
+   }else falhou(p.resumo);
+  }
+  var variantes=[
+   {rotulo:'nota inteira',opcoes:{}},
+   {rotulo:'parte de baixo da nota',opcoes:{recorteInferior:true}},
+   {rotulo:'preto e branco',opcoes:{binario:true}},
+   {rotulo:'foto virada',opcoes:{girar180:true}}
+  ];
+  var melhor=null,melhorNota=-1,indice=0,encerrado=false;
+  var limite=setTimeout(function(){if(!encerrado){encerrado=true;if(melhor)aplicar(melhor);else falhou('');}},60000);
+  function notaDe(p){
+   if(!p||!(p.valor>0))return 0;
+   return p.confianca==='total'?100:(p.confianca==='subtotal'?50:20);
+  }
+  function proxima(){
+   if(encerrado)return;
+   if(indice>=variantes.length){
+    encerrado=true;clearTimeout(limite);
+    if(melhor)aplicar(melhor);else falhou('');
+    return;
+   }
+   var v=variantes[indice++];
+   aviso('<div class="fin-aviso">Lendo a nota no aparelho ('+v.rotulo+')… a foto não sobe para a nuvem. Você já pode preencher os campos se preferir.</div>');
+   var preparada;
+   try{preparada=prepararParaOCR(canvas,v.opcoes);}catch(e){preparada=canvas;}
+   window.Tesseract.recognize(preparada,'por').then(function(res){
+    if(encerrado)return;
     var p=parseNota(res&&res.data?res.data.text:'');
-    if(p.valor>0)document.getElementById('finFValor').value=String(p.valor).replace('.',',');
-    if(p.data){document.getElementById('finFData').value=p.data;document.getElementById('finFVenc').value=p.data;}
-    if(p.fornecedor)document.getElementById('finFForn').value=p.fornecedor;
-    preencherCategorias(p.categoria);
-    document.getElementById('finFormAviso').innerHTML='<div class="fin-aviso">Leitura feita no aparelho. <b>Confira valor, data e fornecedor antes de confirmar</b> — nota amassada ou foto torta pode ler errado.</div>';
-   }).catch(falhou);
+    if(notaDe(p)>melhorNota){melhor=p;melhorNota=notaDe(p);}
+    if(p.confianca==='total'&&p.valor>0){ // achou o total: nao precisa gastar mais tentativas
+     encerrado=true;clearTimeout(limite);aplicar(p);return;
+    }
+    proxima();
+   }).catch(function(){if(!encerrado)proxima();});
   }
-  var respondeu=false;
-  var limite=setTimeout(function(){if(!respondeu){respondeu=true;falhou();}},20000);
-  function rodarUmaVez(){if(respondeu)return;respondeu=true;clearTimeout(limite);rodar();}
-  if(window.Tesseract){rodarUmaVez();return;}
-  var s=document.createElement('script');
-  s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-  s.onload=rodarUmaVez;
-  s.onerror=function(){if(!respondeu){respondeu=true;clearTimeout(limite);falhou();}};
-  document.head.appendChild(s);
+  function comecar(){
+   if(!window.Tesseract){encerrado=true;clearTimeout(limite);falhou('');return;}
+   proxima();
+  }
+  if(window.Tesseract){comecar();return;}
+  var sc=document.createElement('script');
+  sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+  sc.onload=comecar;
+  sc.onerror=function(){if(!encerrado){encerrado=true;clearTimeout(limite);falhou('');}};
+  document.head.appendChild(sc);
  }
  window.finRelatorioPDF=function(){
   if(!window.jspdf||!window.jspdf.jsPDF){alert('Biblioteca de PDF indisponível. Verifique a internet.');return;}
