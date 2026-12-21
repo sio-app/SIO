@@ -10589,6 +10589,7 @@ body.sio-menu-aberto{overflow:hidden}
   <nav class="sio-menu-itens">
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirConfigOficina()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Configurações da oficina</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirFaturamento()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Faturamento</button>
+    <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirFinanceiro()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M2 10h20"/></svg>Financeiro</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirAgendaVeiculos()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>Agendamento</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirPatio()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.5-5A2 2 0 0 1 8.4 9.5h7.2a2 2 0 0 1 1.9 1.5L19 16"/><path d="M3 16h18v3h-2.5"/><path d="M3 19h2.5"/><circle cx="7.5" cy="19" r="1.6"/><circle cx="16.5" cy="19" r="1.6"/></svg>Pátio</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirRecebimento()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/></svg>Contas a Receber</button>
@@ -11791,6 +11792,474 @@ button.patio-cont.ativo span{font-weight:700}
   setTimeout(atualizarBadgeAprovacoes,800);
   setInterval(atualizarBadgeAprovacoes,60000);
  });
+})();
+</script>
+<!-- ===== Fase 2: Financeiro (despesas, contas a pagar, lucro/DRE) ===== -->
+<style>
+#modalFinanceiro{display:none;position:fixed;inset:0;z-index:1200;background:#f1f5f9;overflow:auto}
+#modalFinanceiro .fin-card{max-width:760px;margin:0 auto;padding:16px 14px 90px}
+.fin-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.fin-topo h2{margin:4px 0 2px;color:#0f172a}.fin-topo p{margin:0;color:#64748b;font-size:13px}
+.fin-fechar{border:0;background:#fff;width:40px;height:40px;border-radius:12px;font-size:24px;cursor:pointer;box-shadow:0 1px 4px rgba(15,23,42,.12)}
+.fin-mes{display:flex;align-items:center;gap:8px;margin:14px 0}
+.fin-mes button{border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px 12px;cursor:pointer;font:600 14px inherit}
+.fin-mes b{flex:1;text-align:center;text-transform:capitalize;color:#0f172a}
+.fin-lucro{background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border-radius:18px;padding:20px;text-align:center}
+.fin-lucro small{display:block;opacity:.88}.fin-lucro b{font-size:34px;display:block;margin:4px 0}
+.fin-lucro.negativo{background:linear-gradient(135deg,#b91c1c,#991b1b)}
+.fin-grade{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.fin-caixa{background:#fff;border-radius:14px;padding:14px;box-shadow:0 1px 4px rgba(15,23,42,.07)}
+.fin-caixa small{color:#64748b;display:block}.fin-caixa b{font-size:19px;color:#0f172a}
+.fin-verde{color:#15803d!important}.fin-vermelho{color:#b91c1c!important}.fin-laranja{color:#c2410c!important}
+.fin-meta{background:#fff;border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 1px 4px rgba(15,23,42,.07)}
+.fin-barra{height:14px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin:8px 0}
+.fin-barra i{display:block;height:100%;background:#22c55e;border-radius:999px}
+.fin-acoes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.fin-btn{border:0;border-radius:14px;padding:16px 10px;font:700 15px inherit;cursor:pointer;background:#2563eb;color:#fff}
+.fin-btn.sec{background:#fff;color:#2563eb;border:2px solid #2563eb}
+.fin-abas{display:flex;gap:6px;margin:16px 0 10px;overflow:auto}
+.fin-aba{flex:1;border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:10px 6px;font:600 13px inherit;cursor:pointer;white-space:nowrap}
+.fin-aba.ativa{background:#2563eb;color:#fff;border-color:#2563eb}
+.fin-secao{background:#fff;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 1px 4px rgba(15,23,42,.07)}
+.fin-secao h3{margin:0 0 10px;color:#0f172a}
+.fin-linha{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #eef2f7;align-items:center}
+.fin-linha:last-child{border-bottom:0}.fin-linha small{color:#64748b;display:block}
+.fin-catbar{height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin:4px 0 8px}
+.fin-catbar i{display:block;height:100%;background:#2563eb}
+.fin-selo{font-size:11px;font-weight:700;border-radius:999px;padding:3px 8px;background:#fef3c7;color:#92400e}
+.fin-selo.pago{background:#dcfce7;color:#166534}.fin-selo.vencido{background:#fee2e2;color:#991b1b}
+.fin-mini{border:1px solid #cbd5e1;background:#fff;border-radius:9px;padding:7px 10px;font:600 12px inherit;cursor:pointer}
+.fin-mini.pagar{background:#16a34a;color:#fff;border-color:#16a34a}
+.fin-vazio{color:#64748b;text-align:center;padding:22px 10px}
+.fin-form label{display:block;font:600 13px inherit;color:#334155;margin:12px 0 5px}
+.fin-form input,.fin-form select{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:11px;padding:12px;font:400 16px inherit;background:#fff}
+.fin-form .dupla{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fin-foto{max-width:100%;border-radius:14px;margin:10px 0}
+.fin-aviso{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;border-radius:12px;padding:12px;font-size:13px;margin:10px 0}
+@media(min-width:1024px){#modalFinanceiro{left:280px}#modalFinanceiro .fin-grade{grid-template-columns:repeat(4,1fr)}}
+</style>
+<div id="modalFinanceiro" role="dialog" aria-modal="true" aria-label="Financeiro">
+ <div class="fin-card">
+  <div class="fin-topo"><div><h2>Financeiro</h2><p>Lucro do mês, despesas, contas a pagar e DRE simples.</p></div>
+  <button type="button" class="fin-fechar" onclick="fecharFinanceiro()" aria-label="Fechar">&times;</button></div>
+  <div class="fin-mes"><button type="button" onclick="finMudarMes(-1)">‹</button><b id="finMesRotulo"></b><button type="button" onclick="finMudarMes(1)">›</button></div>
+  <div id="finResumo"></div>
+  <div class="fin-acoes">
+   <button type="button" class="fin-btn" onclick="document.getElementById('finFotoInput').click()">📷 Fotografar nota</button>
+   <button type="button" class="fin-btn sec" onclick="finNovaDespesa()">+ Lançar despesa</button>
+  </div>
+  <input type="file" id="finFotoInput" accept="image/*" capture="environment" style="display:none" onchange="finFotoEscolhida(this)">
+  <div class="fin-abas">
+   <button type="button" class="fin-aba ativa" data-aba="despesas" onclick="finAba('despesas')">Despesas</button>
+   <button type="button" class="fin-aba" data-aba="pagar" onclick="finAba('pagar')">Contas a pagar</button>
+   <button type="button" class="fin-aba" data-aba="dre" onclick="finAba('dre')">Lucro / DRE</button>
+   <button type="button" class="fin-aba" data-aba="relatorio" onclick="finAba('relatorio')">Relatório</button>
+  </div>
+  <div id="finConteudo"></div>
+ </div>
+</div>
+<div id="modalFinForm" class="modal" style="display:none">
+ <div class="modal-content" style="max-width:560px">
+  <span class="close" onclick="finFecharForm()">&times;</span>
+  <h2 id="finFormTitulo">Lançar despesa</h2>
+  <div id="finFormFoto"></div>
+  <div class="fin-form">
+   <label>Valor (R$)</label><input id="finFValor" type="text" inputmode="decimal" placeholder="0,00">
+   <div class="dupla"><div><label>Data</label><input id="finFData" type="date"></div>
+   <div><label>Vencimento</label><input id="finFVenc" type="date"></div></div>
+   <label>Fornecedor / descrição</label><input id="finFForn" type="text" placeholder="Ex.: Autopeças Silva">
+   <label>Categoria</label><select id="finFCat"></select>
+   <label>Situação</label><select id="finFSit"><option value="pago">Pago</option><option value="apagar">A pagar</option></select>
+   <label id="finFRecLab"><input type="checkbox" id="finFRec" style="width:auto"> Repetir todo mês (recorrente)</label>
+   <div id="finFormAviso"></div>
+   <button type="button" class="fin-btn" style="width:100%;margin-top:16px" onclick="finSalvarForm()">Confirmar lançamento</button>
+   <button type="button" class="fin-btn sec" id="finFExcluir" style="width:100%;margin-top:10px;display:none" onclick="finExcluirForm()">Excluir lançamento</button>
+  </div>
+ </div>
+</div>
+<script>
+(function(){
+ var CATS_PADRAO=['Peças','Material','Contas e aluguel','Folha/comissões','Impostos','Outros'];
+ var dados=null, mesRef=new Date(), abaAtual='despesas', editandoId=null, fotoPendente=null, salvandoTimer=null;
+ function uid(){return window.usuarioFirebaseId||'sem-login';}
+ function chaveLocal(){return 'sio_financeiro__'+uid();}
+ function arred(v){return Math.round((Number(v)||0)*100)/100;}
+ function fmt(v){return arred(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
+ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+ function hojeISO(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+ function mesChave(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
+ function vazio(){return {despesas:[],categorias:CATS_PADRAO.slice(),meta:0,atualizadoEm:0};}
+ function normalizar(d){
+  var base=vazio(); if(!d||typeof d!=='object')return base;
+  base.categorias=Array.isArray(d.categorias)&&d.categorias.length?d.categorias.map(String):CATS_PADRAO.slice();
+  base.meta=arred(d.meta); base.atualizadoEm=Number(d.atualizadoEm)||0;
+  base.despesas=(Array.isArray(d.despesas)?d.despesas:[]).filter(function(x){return x&&x.id;}).map(function(x){
+   return {id:String(x.id),valor:arred(x.valor),data:String(x.data||''),vencimento:String(x.vencimento||x.data||''),
+    fornecedor:String(x.fornecedor||''),categoria:String(x.categoria||'Outros'),
+    situacao:x.situacao==='apagar'?'apagar':'pago',recorrente:!!x.recorrente,
+    recorrenciaId:x.recorrenciaId?String(x.recorrenciaId):null,
+    temFoto:!!x.temFoto,excluido:!!x.excluido,atualizadoEm:Number(x.atualizadoEm)||0};
+  });
+  return base;
+ }
+ function carregarLocal(){
+  try{dados=normalizar(JSON.parse(localStorage.getItem(chaveLocal())));}catch(e){dados=vazio();}
+  return dados;
+ }
+ function gravarLocal(){try{localStorage.setItem(chaveLocal(),JSON.stringify(dados));}catch(e){}}
+ function mesclar(nuvem){
+  nuvem=normalizar(nuvem);
+  var mapa={};
+  dados.despesas.forEach(function(x){mapa[x.id]=x;});
+  nuvem.despesas.forEach(function(x){if(!mapa[x.id]||x.atualizadoEm>mapa[x.id].atualizadoEm)mapa[x.id]=x;});
+  dados.despesas=Object.keys(mapa).map(function(k){return mapa[k];});
+  if(nuvem.atualizadoEm>dados.atualizadoEm){dados.categorias=nuvem.categorias;dados.meta=nuvem.meta;dados.atualizadoEm=nuvem.atualizadoEm;}
+ }
+ function sincronizarNuvem(enviar){
+  if(!window.usuarioFirebaseId||!window.firebaseDb)return Promise.resolve();
+  return import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js').then(function(fs){
+   var ref=fs.doc(window.firebaseDb,'oficinas',uid(),'configuracoes','financeiro');
+   if(enviar){
+    var payload=JSON.parse(JSON.stringify(dados));
+    return fs.setDoc(ref,payload);
+   }
+   return fs.getDoc(ref).then(function(snap){
+    if(snap.exists()){mesclar(snap.data());gravarLocal();}
+    else if(dados.despesas.length||dados.meta>0){return fs.setDoc(ref,JSON.parse(JSON.stringify(dados)));}
+   });
+  }).catch(function(e){console.error('Financeiro nuvem:',e);});
+ }
+ function salvar(){
+  dados.atualizadoEm=Date.now();gravarLocal();
+  clearTimeout(salvandoTimer);
+  salvandoTimer=setTimeout(function(){sincronizarNuvem(true);},1500);
+ }
+ function ativas(){return dados.despesas.filter(function(x){return !x.excluido;});}
+ function gerarRecorrentes(){
+  var agora=new Date(), mudou=false;
+  ativas().filter(function(x){return x.recorrente;}).forEach(function(orig){
+   for(var i=0;i<2;i++){
+    var alvo=new Date(agora.getFullYear(),agora.getMonth()+i,1);
+    var mk=mesChave(alvo);
+    var existe=ativas().some(function(x){return x.recorrenciaId===(orig.recorrenciaId||orig.id)&&String(x.vencimento).slice(0,7)===mk;});
+    if(existe||String(orig.vencimento).slice(0,7)===mk)continue;
+    if(mk<String(orig.vencimento).slice(0,7))continue;
+    var dia=Math.min(Number(String(orig.vencimento).slice(8,10))||1,new Date(alvo.getFullYear(),alvo.getMonth()+1,0).getDate());
+    var venc=mk+'-'+String(dia).padStart(2,'0');
+    dados.despesas.push({id:'fin'+Date.now()+Math.random().toString(36).slice(2,8),valor:orig.valor,data:venc,vencimento:venc,
+     fornecedor:orig.fornecedor,categoria:orig.categoria,situacao:'apagar',recorrente:false,
+     recorrenciaId:orig.recorrenciaId||orig.id,temFoto:false,excluido:false,atualizadoEm:Date.now()});
+    mudou=true;
+   }
+  });
+  if(mudou)salvar();
+ }
+ function recebidoMes(mk){
+  var ini=mk+'-01', fim=mk+'-31';
+  if(typeof window.sioResumoRecebimento==='function'){
+   var r=window.sioResumoRecebimento(ini,fim);
+   return {recebido:arred(r.recebidoPeriodo),aReceber:arred(r.aReceberHoje)};
+  }
+  return {recebido:0,aReceber:0};
+ }
+ function resumoMes(d){
+  var mk=mesChave(d), rec=recebidoMes(mk);
+  var pagas=ativas().filter(function(x){return x.situacao==='pago'&&String(x.data).slice(0,7)===mk;});
+  var saiu=arred(pagas.reduce(function(s,x){return s+x.valor;},0));
+  var aPagar=arred(ativas().filter(function(x){return x.situacao==='apagar'&&String(x.vencimento).slice(0,7)<=mk;})
+   .reduce(function(s,x){return s+x.valor;},0));
+  var lucro=arred(rec.recebido-saiu);
+  var porCat={};
+  pagas.forEach(function(x){porCat[x.categoria]=arred((porCat[x.categoria]||0)+x.valor);});
+  return {mk:mk,entrou:rec.recebido,aReceber:rec.aReceber,saiu:saiu,aPagar:aPagar,lucro:lucro,
+   margem:rec.recebido>0?Math.round(lucro/rec.recebido*1000)/10:0,porCat:porCat,pagas:pagas};
+ }
+ function renderResumo(){
+  var r=resumoMes(mesRef);
+  document.getElementById('finMesRotulo').textContent=mesRef.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+  var metaHtml='';
+  if(dados.meta>0){
+   var pct=Math.max(0,Math.min(100,Math.round(r.entrou/dados.meta*100)));
+   metaHtml='<div class="fin-meta"><div style="display:flex;justify-content:space-between"><b>Meta do mês</b><span>'+pct+'% de '+fmt(dados.meta)+'</span></div>'
+    +'<div class="fin-barra"><i style="width:'+pct+'%"></i></div>'
+    +'<button type="button" class="fin-mini" onclick="finDefinirMeta()">Alterar meta</button></div>';
+  }else{
+   metaHtml='<div class="fin-meta"><b>Meta do mês</b> <span style="color:#64748b">(opcional)</span> '
+    +'<button type="button" class="fin-mini" onclick="finDefinirMeta()">Definir meta</button></div>';
+  }
+  document.getElementById('finResumo').innerHTML=
+   '<div class="fin-lucro'+(r.lucro<0?' negativo':'')+'"><small>Lucro do mês (entrou − saiu)</small><b>'+fmt(r.lucro)+'</b><small>Margem de '+String(r.margem).replace('.',',')+'% sobre o recebido</small></div>'
+   +'<div class="fin-grade">'
+   +'<div class="fin-caixa"><small>Entrou (recebido)</small><b class="fin-verde">'+fmt(r.entrou)+'</b></div>'
+   +'<div class="fin-caixa"><small>Saiu (despesas pagas)</small><b class="fin-vermelho">'+fmt(r.saiu)+'</b></div>'
+   +'<div class="fin-caixa"><small>A receber</small><b>'+fmt(r.aReceber)+'</b></div>'
+   +'<div class="fin-caixa"><small>A pagar</small><b class="fin-laranja">'+fmt(r.aPagar)+'</b></div>'
+   +'</div>'+metaHtml;
+ }
+ function fmtData(iso){if(!iso)return '';var p=String(iso).slice(0,10).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:iso;}
+ function linhaDespesa(x,comPagar){
+  var vencida=x.situacao==='apagar'&&x.vencimento<hojeISO();
+  var selo=x.situacao==='pago'?'<span class="fin-selo pago">Pago</span>'
+   :(vencida?'<span class="fin-selo vencido">Vencido '+fmtData(x.vencimento)+'</span>':'<span class="fin-selo">Vence '+fmtData(x.vencimento)+'</span>');
+  return '<div class="fin-linha"><div><b>'+esc(x.fornecedor||x.categoria)+'</b> '+selo
+   +'<small>'+esc(x.categoria)+' · '+fmtData(x.data)+(x.recorrente?' · recorrente':'')+(x.temFoto?' · foto no aparelho':'')+'</small></div>'
+   +'<div style="text-align:right"><b>'+fmt(x.valor)+'</b><br>'
+   +(comPagar&&x.situacao==='apagar'?'<button type="button" class="fin-mini pagar" onclick="finMarcarPago(\''+x.id+'\')">Marcar pago</button> ':'')
+   +'<button type="button" class="fin-mini" onclick="finEditar(\''+x.id+'\')">Editar</button></div></div>';
+ }
+ function renderConteudo(){
+  var r=resumoMes(mesRef), el=document.getElementById('finConteudo'), html='';
+  document.querySelectorAll('.fin-aba').forEach(function(b){b.classList.toggle('ativa',b.dataset.aba===abaAtual);});
+  if(abaAtual==='despesas'){
+   var cats=Object.keys(r.porCat).sort(function(a,b){return r.porCat[b]-r.porCat[a];});
+   html='<div class="fin-secao"><h3>Despesas pagas por categoria</h3>';
+   html+=cats.length?cats.map(function(c){
+    var pct=r.saiu>0?Math.round(r.porCat[c]/r.saiu*100):0;
+    return '<div><div style="display:flex;justify-content:space-between"><span>'+esc(c)+'</span><b>'+fmt(r.porCat[c])+' ('+pct+'%)</b></div><div class="fin-catbar"><i style="width:'+pct+'%"></i></div></div>';
+   }).join(''):'<div class="fin-vazio">Nenhuma despesa paga neste mês.</div>';
+   html+='<button type="button" class="fin-mini" onclick="finEditarCategorias()">Editar categorias</button></div>';
+   var lista=ativas().filter(function(x){return String(x.data).slice(0,7)===r.mk||String(x.vencimento).slice(0,7)===r.mk;})
+    .sort(function(a,b){return String(b.data).localeCompare(String(a.data));});
+   html+='<div class="fin-secao"><h3>Lançamentos do mês</h3>'
+    +(lista.length?lista.map(function(x){return linhaDespesa(x,false);}).join(''):'<div class="fin-vazio">Toque em Fotografar nota ou Lançar despesa.</div>')+'</div>';
+  }else if(abaAtual==='pagar'){
+   var abertas=ativas().filter(function(x){return x.situacao==='apagar';})
+    .sort(function(a,b){return String(a.vencimento).localeCompare(String(b.vencimento));});
+   var vencidas=abertas.filter(function(x){return x.vencimento<hojeISO();});
+   html='<div class="fin-secao"><h3>Contas a pagar</h3>'
+    +(vencidas.length?'<div class="fin-aviso" style="background:#fef2f2;border-color:#fecaca;color:#991b1b">'+vencidas.length+' conta(s) vencida(s), total '+fmt(vencidas.reduce(function(s,x){return s+x.valor;},0))+'.</div>':'')
+    +(abertas.length?abertas.map(function(x){return linhaDespesa(x,true);}).join(''):'<div class="fin-vazio">Nenhuma conta a pagar. 🎉</div>')
+    +'<button type="button" class="fin-btn sec" style="width:100%;margin-top:12px" onclick="finNovaConta()">+ Nova conta a pagar</button></div>';
+  }else if(abaAtual==='dre'){
+   var cats2=Object.keys(r.porCat).sort(function(a,b){return r.porCat[b]-r.porCat[a];});
+   html='<div class="fin-secao"><h3>DRE simples do mês</h3>'
+    +'<div class="fin-linha"><span>Receita recebida</span><b class="fin-verde">'+fmt(r.entrou)+'</b></div>'
+    +cats2.map(function(c){return '<div class="fin-linha"><span>(−) '+esc(c)+'</span><b class="fin-vermelho">'+fmt(r.porCat[c])+'</b></div>';}).join('')
+    +'<div class="fin-linha"><span><b>= Lucro do mês</b></span><b class="'+(r.lucro<0?'fin-vermelho':'fin-verde')+'">'+fmt(r.lucro)+'</b></div>'
+    +'<div class="fin-linha"><span>Margem sobre o recebido</span><b>'+String(r.margem).replace('.',',')+'%</b></div>'
+    +'<p style="color:#64748b;font-size:13px">Regime de caixa: recebido de Contas a Receber menos despesas pagas. O faturado continua no Faturamento.</p></div>';
+  }else{
+   var ant=new Date(mesRef.getFullYear(),mesRef.getMonth()-1,1), ra=resumoMes(ant);
+   function comp(rot,atual,anterior){
+    var dif=arred(atual-anterior);
+    return '<div class="fin-linha"><span>'+rot+'</span><span><b>'+fmt(atual)+'</b> <small>mês anterior '+fmt(anterior)+' ('+(dif>=0?'+':'')+fmt(dif)+')</small></span></div>';
+   }
+   var cats3=Object.keys(r.porCat).sort(function(a,b){return r.porCat[b]-r.porCat[a];});
+   html='<div class="fin-secao"><h3>Relatório do mês</h3>'
+    +comp('Entrou',r.entrou,ra.entrou)+comp('Saiu',r.saiu,ra.saiu)+comp('Lucro',r.lucro,ra.lucro)
+    +'<h3 style="margin-top:16px">Despesas por categoria</h3>'
+    +(cats3.length?cats3.map(function(c){
+      var pct=r.saiu>0?Math.round(r.porCat[c]/r.saiu*100):0;
+      return '<div><div style="display:flex;justify-content:space-between"><span>'+esc(c)+'</span><b>'+fmt(r.porCat[c])+' ('+pct+'%)</b></div><div class="fin-catbar"><i style="width:'+pct+'%"></i></div></div>';
+     }).join(''):'<div class="fin-vazio">Sem despesas pagas no mês.</div>')
+    +'<button type="button" class="fin-btn" style="width:100%;margin-top:14px" onclick="finRelatorioPDF()">📄 PDF do relatório (WhatsApp)</button></div>';
+  }
+  el.innerHTML=html;
+ }
+ function render(){renderResumo();renderConteudo();}
+ window.abrirFinanceiro=function(){
+  if(!dados)carregarLocal();
+  document.getElementById('modalFinanceiro').style.display='block';
+  gerarRecorrentes();render();
+  sincronizarNuvem(false).then(function(){gerarRecorrentes();render();});
+ };
+ window.fecharFinanceiro=function(){document.getElementById('modalFinanceiro').style.display='none';};
+ window.finMudarMes=function(n){mesRef=new Date(mesRef.getFullYear(),mesRef.getMonth()+n,1);render();};
+ window.finAba=function(a){abaAtual=a;renderConteudo();};
+ window.finDefinirMeta=function(){
+  var v=prompt('Meta de recebimento do mês (R$). Deixe 0 para desligar:',dados.meta?String(dados.meta).replace('.',','):'');
+  if(v===null)return;
+  dados.meta=arred(parseFloat(String(v).replace(/\./g,'').replace(',','.'))||0);
+  salvar();render();
+ };
+ window.finEditarCategorias=function(){
+  var v=prompt('Categorias separadas por vírgula:',dados.categorias.join(', '));
+  if(v===null)return;
+  var lista=v.split(',').map(function(s){return s.trim();}).filter(Boolean);
+  if(lista.length){dados.categorias=lista;salvar();render();}
+ };
+ function preencherCategorias(sel){
+  document.getElementById('finFCat').innerHTML=dados.categorias.map(function(c){
+   return '<option value="'+esc(c)+'"'+(c===sel?' selected':'')+'>'+esc(c)+'</option>';
+  }).join('');
+ }
+ function abrirForm(titulo){
+  document.getElementById('finFormTitulo').textContent=titulo;
+  document.getElementById('modalFinForm').style.display='block';
+ }
+ window.finFecharForm=function(){
+  document.getElementById('modalFinForm').style.display='none';
+  editandoId=null;fotoPendente=null;
+  document.getElementById('finFormFoto').innerHTML='';
+  document.getElementById('finFormAviso').innerHTML='';
+ };
+ function formBase(situacao){
+  editandoId=null;
+  document.getElementById('finFValor').value='';
+  document.getElementById('finFData').value=hojeISO();
+  document.getElementById('finFVenc').value=hojeISO();
+  document.getElementById('finFForn').value='';
+  document.getElementById('finFSit').value=situacao;
+  document.getElementById('finFRec').checked=false;
+  document.getElementById('finFRecLab').style.display='';
+  document.getElementById('finFExcluir').style.display='none';
+  preencherCategorias(dados.categorias[0]);
+ }
+ window.finNovaDespesa=function(){formBase('pago');abrirForm('Lançar despesa');};
+ window.finNovaConta=function(){formBase('apagar');abrirForm('Nova conta a pagar');};
+ window.finEditar=function(id){
+  var x=ativas().find(function(d){return d.id===id;});if(!x)return;
+  editandoId=id;
+  document.getElementById('finFValor').value=String(x.valor).replace('.',',');
+  document.getElementById('finFData').value=x.data||hojeISO();
+  document.getElementById('finFVenc').value=x.vencimento||x.data||hojeISO();
+  document.getElementById('finFForn').value=x.fornecedor||'';
+  document.getElementById('finFSit').value=x.situacao;
+  document.getElementById('finFRec').checked=!!x.recorrente;
+  document.getElementById('finFRecLab').style.display=x.recorrenciaId?'none':'';
+  document.getElementById('finFExcluir').style.display='';
+  preencherCategorias(x.categoria);
+  abrirForm('Editar lançamento');
+ };
+ window.finMarcarPago=function(id){
+  var x=ativas().find(function(d){return d.id===id;});if(!x)return;
+  x.situacao='pago';x.data=hojeISO();x.atualizadoEm=Date.now();
+  salvar();render();
+ };
+ window.finExcluirForm=function(){
+  if(!editandoId||!confirm('Excluir este lançamento?'))return;
+  var x=dados.despesas.find(function(d){return d.id===editandoId;});
+  if(x){x.excluido=true;x.atualizadoEm=Date.now();}
+  salvar();finFecharForm();render();
+ };
+ window.finSalvarForm=function(){
+  var valor=arred(parseFloat(String(document.getElementById('finFValor').value).replace(/\./g,'').replace(',','.'))||0);
+  if(valor<=0){alert('Informe o valor da despesa.');return;}
+  var data=document.getElementById('finFData').value||hojeISO();
+  var venc=document.getElementById('finFVenc').value||data;
+  var forn=document.getElementById('finFForn').value.trim();
+  var cat=document.getElementById('finFCat').value||'Outros';
+  var sit=document.getElementById('finFSit').value==='apagar'?'apagar':'pago';
+  var rec=document.getElementById('finFRec').checked;
+  if(editandoId){
+   var x=dados.despesas.find(function(d){return d.id===editandoId;});
+   if(x){x.valor=valor;x.data=data;x.vencimento=venc;x.fornecedor=forn;x.categoria=cat;x.situacao=sit;
+    x.recorrente=rec;x.atualizadoEm=Date.now();if(fotoPendente)x.temFoto=true;}
+   if(fotoPendente)guardarFotoLocal(editandoId,fotoPendente);
+  }else{
+   var novo={id:'fin'+Date.now()+Math.random().toString(36).slice(2,8),valor:valor,data:data,vencimento:venc,
+    fornecedor:forn,categoria:cat,situacao:sit,recorrente:rec,recorrenciaId:null,
+    temFoto:!!fotoPendente,excluido:false,atualizadoEm:Date.now()};
+   dados.despesas.push(novo);
+   if(fotoPendente)guardarFotoLocal(novo.id,fotoPendente);
+  }
+  salvar();finFecharForm();gerarRecorrentes();render();
+ };
+ // ---- Foto da nota: leitura no aparelho (OCR), foto nunca sobe ----
+ function guardarFotoLocal(id,dataUrl){
+  try{
+   var req=indexedDB.open('sio_financeiro_fotos',1);
+   req.onupgradeneeded=function(){req.result.createObjectStore('fotos',{keyPath:'chave'});};
+   req.onsuccess=function(){
+    req.result.transaction('fotos','readwrite').objectStore('fotos')
+     .put({chave:uid()+':'+id,foto:dataUrl,salvoEm:Date.now()});
+   };
+  }catch(e){}
+ }
+ function parseNota(texto){
+  var t=String(texto||'');
+  var valores=[];
+  var re=/(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})/g,m;
+  while((m=re.exec(t))!==null){
+   var v=parseFloat(m[1].replace(/\./g,'').replace(',','.'));
+   if(v>0)valores.push({v:v,idx:m.index});
+  }
+  var total=0;
+  var mt=t.match(/(?:valor\s*total|total\s*a\s*pagar|total|valor\s*pago)[^\d]{0,20}(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})/i);
+  if(mt)total=parseFloat(mt[1].replace(/\./g,'').replace(',','.'));
+  else if(valores.length)total=Math.max.apply(null,valores.map(function(x){return x.v;}));
+  var data='';
+  var md=t.match(/(\d{2})[\/\-](\d{2})[\/\-](\d{4})/);
+  if(md)data=md[3]+'-'+md[2]+'-'+md[1];
+  var linhas=t.split(/\n/).map(function(s){return s.trim();}).filter(function(s){return s.length>=4&&/[A-Za-zÀ-ú]{3}/.test(s);});
+  var forn=linhas.length?linhas[0].slice(0,60):'';
+  var baixo=t.toLowerCase(), cat='Outros';
+  if(/autope|pe[çc]a|filtro|pastilha|amortecedor/.test(baixo))cat='Peças';
+  else if(/tinta|lixa|material|verniz|massa/.test(baixo))cat='Material';
+  else if(/energia|aluguel|[áa]gua|internet|telefone/.test(baixo))cat='Contas e aluguel';
+  else if(/imposto|das|darf|tributo/.test(baixo))cat='Impostos';
+  if(dados.categorias.indexOf(cat)<0)cat=dados.categorias[dados.categorias.length-1];
+  return {valor:arred(total),data:data,fornecedor:forn,categoria:cat};
+ }
+ window.finParseNota=parseNota;
+ window.finFotoEscolhida=function(input){
+  var arq=input.files&&input.files[0];input.value='';
+  if(!arq)return;
+  var leitor=new FileReader();
+  leitor.onload=function(){
+   var img=new Image();
+   img.onload=function(){
+    var max=1280,esc2=Math.min(1,max/Math.max(img.width,img.height));
+    var cv=document.createElement('canvas');
+    cv.width=Math.round(img.width*esc2);cv.height=Math.round(img.height*esc2);
+    cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+    fotoPendente=cv.toDataURL('image/jpeg',0.82);
+    formBase('pago');
+    document.getElementById('finFormFoto').innerHTML='<img class="fin-foto" src="'+fotoPendente+'" alt="Foto da nota">';
+    document.getElementById('finFormAviso').innerHTML='<div class="fin-aviso">Lendo a nota no aparelho… a foto não sobe para a nuvem.</div>';
+    abrirForm('Conferir lançamento da nota');
+    lerNotaOCR(cv);
+   };
+   img.src=leitor.result;
+  };
+  leitor.readAsDataURL(arq);
+ };
+ function lerNotaOCR(canvas){
+  function falhou(){
+   document.getElementById('finFormAviso').innerHTML='<div class="fin-aviso">Não consegui ler a nota automaticamente. Confira a foto e preencha os campos — o lançamento é o mesmo.</div>';
+  }
+  function rodar(){
+   if(!window.Tesseract){falhou();return;}
+   window.Tesseract.recognize(canvas,'por').then(function(res){
+    var p=parseNota(res&&res.data?res.data.text:'');
+    if(p.valor>0)document.getElementById('finFValor').value=String(p.valor).replace('.',',');
+    if(p.data){document.getElementById('finFData').value=p.data;document.getElementById('finFVenc').value=p.data;}
+    if(p.fornecedor)document.getElementById('finFForn').value=p.fornecedor;
+    preencherCategorias(p.categoria);
+    document.getElementById('finFormAviso').innerHTML='<div class="fin-aviso">Leitura feita no aparelho. <b>Confira valor, data e fornecedor antes de confirmar</b> — nota amassada ou foto torta pode ler errado.</div>';
+   }).catch(falhou);
+  }
+  if(window.Tesseract){rodar();return;}
+  var s=document.createElement('script');
+  s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+  s.onload=rodar;s.onerror=falhou;
+  document.head.appendChild(s);
+ }
+ window.finRelatorioPDF=function(){
+  if(!window.jspdf||!window.jspdf.jsPDF){alert('Biblioteca de PDF indisponível. Verifique a internet.');return;}
+  var r=resumoMes(mesRef);
+  var doc=new window.jspdf.jsPDF(),y=18;
+  doc.setFontSize(16);doc.text('Financeiro — '+mesRef.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}),14,y);y+=10;
+  doc.setFontSize(12);
+  [['Entrou (recebido)',r.entrou],['Saiu (despesas pagas)',r.saiu],['Lucro do mês',r.lucro],
+   ['A receber',r.aReceber],['A pagar',r.aPagar]].forEach(function(l){
+    doc.text(l[0]+': '+fmt(l[1]),14,y);y+=8;
+   });
+  doc.text('Margem: '+String(r.margem).replace('.',',')+'%',14,y);y+=12;
+  doc.setFontSize(13);doc.text('Despesas por categoria',14,y);y+=8;doc.setFontSize(12);
+  Object.keys(r.porCat).sort(function(a,b){return r.porCat[b]-r.porCat[a];}).forEach(function(c){
+   doc.text(c+': '+fmt(r.porCat[c]),14,y);y+=8;
+   if(y>275){doc.addPage();y=18;}
+  });
+  y+=4;doc.setFontSize(13);doc.text('Lançamentos pagos',14,y);y+=8;doc.setFontSize(11);
+  r.pagas.sort(function(a,b){return String(a.data).localeCompare(String(b.data));}).forEach(function(x){
+   doc.text(fmtData(x.data)+'  '+(x.fornecedor||x.categoria)+' ('+x.categoria+')  '+fmt(x.valor),14,y);y+=7;
+   if(y>275){doc.addPage();y=18;}
+  });
+  var nome='Financeiro_'+r.mk+'.pdf';
+  if(typeof salvarPDF==='function')salvarPDF(doc,nome);else doc.save(nome);
+ };
+ carregarLocal();
 })();
 </script>
 </body>
