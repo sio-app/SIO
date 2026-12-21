@@ -2345,7 +2345,6 @@ body.sio-menu-aberto{overflow:hidden}
                     <label for="telefone">Telefone / WhatsApp:</label>
                     <div style="display: flex; gap: 6px; align-items: center;">
                         <input type="tel" id="telefone" inputmode="numeric" placeholder="(00) 00000-0000" oninput="mascaraTelefoneSio(this); autoSalvarOrcamentoTempoReal();" onchange="validarTelefoneSio(this)" style="flex: 1; min-width: 0;">
-                        <button type="button" id="btnCopiarTelefone" title="Copiar telefone" aria-label="Copiar telefone" onclick="copiarTelefoneCliente()" style="flex: 0 0 auto; width: 34px; height: 34px; padding: 0; margin: 0; border: none; border-radius: 6px; background-color: #555; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
                     </div>
                 </div>
             </div>
@@ -2487,6 +2486,7 @@ body.sio-menu-aberto{overflow:hidden}
                 <div class="rs-item"><span class="rs-rotulo">Peças</span><b id="rsPecas">R$ 0,00</b></div>
             </div>
             <div class="total-geral-box">Valor Total: <span id="lblTotal">R$ 0,00</span></div>
+            <div id="lblTotalNaoAutorizado" style="display:none; color:#dc2626; font-weight:700; text-align:right; margin-top:4px;">Total não autorizado: R$ 0,00</div>
         </div>
 
         <div class="bottom-actions">
@@ -2494,7 +2494,7 @@ body.sio-menu-aberto{overflow:hidden}
             <button type="button" class="btn btn-main" onclick="salvarOrcamentoManual()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3"/><path d="M8 21v-7h8v7"/></svg>Salvar</button>
             <button type="button" class="btn btn-wa" onclick="enviarWhatsAppPDF()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.2-5.2A8.5 8.5 0 1 1 21 11.5z"/></svg>WhatsApp</button>
             <button type="button" class="btn btn-soft" onclick="gerarOrdemServicoSemValoresPDF()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L3 17.7 6.3 21l6.3-6.3a4 4 0 0 0 5.1-5.4l-2.8 2.8-2.6-.6-.6-2.6z"/></svg>Gerar OS</button>
-            <button type="button" class="btn" onclick="abrirHistorico()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Histórico</button>
+            <button type="button" class="btn" onclick="abrirHistorico()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Orçamentos</button>
             <button type="button" class="btn" onclick="imprimirOrcamento()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>Imprimir</button>
         </div>
     </form>
@@ -3071,11 +3071,11 @@ body.sio-menu-aberto{overflow:hidden}
     </div>
 </div>
 
-<!-- Modal Histórico -->
+<!-- Modal Orçamentos -->
 <div id="modalHistorico" class="modal">
     <div class="modal-content modal-sio">
         <div class="modal-head">
-            <h2>Histórico de Registros</h2>
+            <h2>Orçamentos</h2>
             <span class="close" onclick="fecharHistorico()">&times;</span>
         </div>
 
@@ -3084,6 +3084,20 @@ body.sio-menu-aberto{overflow:hidden}
         </div>
 
         <div id="listaHistorico" class="hist-lista"></div>
+    </div>
+</div>
+
+<!-- Modal Histórico do veículo -->
+<div id="modalHistoricoVeiculo" class="modal">
+    <div class="modal-content modal-sio">
+        <div class="modal-head">
+            <h2>Histórico do veículo</h2>
+            <span class="close" onclick="fecharHistoricoVeiculo()">&times;</span>
+        </div>
+        <div class="sio-card">
+            <input type="text" id="filtroPlacaVeiculo" placeholder="Buscar pela placa..." autocomplete="off" oninput="renderizarHistoricoVeiculo()">
+        </div>
+        <div id="listaHistoricoVeiculo" class="hist-lista"></div>
     </div>
 </div>
 
@@ -5344,6 +5358,7 @@ body.sio-menu-aberto{overflow:hidden}
     function calcularTotal() {
         let totalPecas = 0;
         let totalMO = 0;
+        const linhasValores = [];
 
         document.querySelectorAll('#tabelaPecas tbody tr').forEach(linha => {
             let containerPeca = linha.querySelector('.valor-peca-container');
@@ -5353,18 +5368,56 @@ body.sio-menu-aberto{overflow:hidden}
             }
             let valMO = parseFloat(linha.querySelector('.valor-MO').value) || 0;
             let totalItem = valPeca + valMO;
-
             linha.querySelector('.total-linha').innerText = totalItem.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-           
             totalPecas += valPeca;
             totalMO += valMO;
+            const descEl = linha.querySelector('input[type="text"]');
+            if (descEl && descEl.value.trim()) linhasValores.push({ valorPeca: valPeca, valorMO: valMO });
         });
 
         let totalGeral = totalPecas + totalMO;
+        let pecasExibir = totalPecas, moExibir = totalMO, totalExibir = totalGeral, naoAutorizado = 0;
+        // Aprovação registrada (aprovado/recusado): a tela principal mostra
+        // só o autorizado no total (decisão reunião 2026-12-21); o não
+        // autorizado vai em linha vermelha abaixo. Item continua na lista
+        // com selo e reenvio. Sem aprovação, total cheio como antes.
+        try {
+            const orcAtual = (typeof registroAtualAprovacao === 'function') ? registroAtualAprovacao() : null;
+            const itensTela = (typeof itensAprovacaoDaTela === 'function') ? itensAprovacaoDaTela() : [];
+            const resumo = (typeof resumoTotaisAprovacao === 'function') ? resumoTotaisAprovacao(orcAtual, itensTela) : null;
+            if (resumo) {
+                totalExibir = resumo.autorizado;
+                naoAutorizado = resumo.naoAutorizado;
+                pecasExibir = 0; moExibir = 0;
+                if (orcAtual.aprovacaoStatus === 'aprovado') {
+                    const analise = analisarAprovacaoItens(orcAtual, itensTela);
+                    let i = 0;
+                    while (i < analise.itens.length) {
+                        const info = analise.itens[i];
+                        let gPecas = 0, gMO = 0, j = i;
+                        do {
+                            const lv = linhasValores[j] || { valorPeca: 0, valorMO: 0 };
+                            gPecas += lv.valorPeca; gMO += lv.valorMO; j++;
+                        } while (j < analise.itens.length && analise.itens[j].cascata);
+                        const fator = info.valor > 0.005 ? Math.min(1, (info.valorAprovado || 0) / info.valor) : 0;
+                        pecasExibir += gPecas * fator;
+                        moExibir += gMO * fator;
+                        i = j;
+                    }
+                }
+            }
+        } catch (e) { /* sem aprovação legível: mantém total cheio */ }
 
-        document.getElementById('lblTotalPecas').innerText = totalPecas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-        document.getElementById('lblTotalMO').innerText = totalMO.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-        document.getElementById('lblTotal').innerText = totalGeral.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        document.getElementById('lblTotalPecas').innerText = pecasExibir.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        document.getElementById('lblTotalMO').innerText = moExibir.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        document.getElementById('lblTotal').innerText = totalExibir.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        const lblNao = document.getElementById('lblTotalNaoAutorizado');
+        if (lblNao) {
+            if (naoAutorizado > 0.005) {
+                lblNao.innerText = 'Total não autorizado: ' + naoAutorizado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                lblNao.style.display = 'block';
+            } else lblNao.style.display = 'none';
+        }
         atualizarResumoSeguradora();
     }
 
@@ -5376,11 +5429,14 @@ body.sio-menu-aberto{overflow:hidden}
         let existente = historico.find(o => o.id == idAtivo);
         let checklistAntigo = existente ? existente.checklistVinculado : null;
 
+        let totalPecasNum = 0, totalMONum = 0;
         const totalGeralNum = Array.from(document.querySelectorAll('#tabelaPecas tbody tr')).reduce((acc, linha) => {
             let valP = linha.querySelector('.valor-peca-container').style.display !== 'none' ? (parseFloat(linha.querySelector('.valor-peca').value) || 0) : 0;
             let valM = parseFloat(linha.querySelector('.valor-MO').value) || 0;
+            totalPecasNum += valP; totalMONum += valM;
             return acc + valP + valM;
         }, 0);
+        const fmtTotalSalvo = (n) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
         // Patio (fase 1): ao converter orcamento em OS entra como 'aguardando';
         // OS antiga sem o campo nao entra sozinha (so pelo botao na tela da OS).
@@ -5432,9 +5488,9 @@ body.sio-menu-aberto{overflow:hidden}
             dataOS: document.getElementById('dataOS') ? document.getElementById('dataOS').value : '',
             observacoes: document.getElementById('observacoes').value,
             totalNum: totalGeralNum,
-            total: document.getElementById('lblTotal').innerText,
-            totalPecas: document.getElementById('lblTotalPecas').innerText,
-            totalMO: document.getElementById('lblTotalMO').innerText,
+            total: fmtTotalSalvo(totalGeralNum),
+            totalPecas: fmtTotalSalvo(totalPecasNum),
+            totalMO: fmtTotalSalvo(totalMONum),
             checklistVinculado: checklistAntigo,
             checklistsComplementares: existente && Array.isArray(existente.checklistsComplementares) ? existente.checklistsComplementares : [],
             oleoAviso: (existente && existente.oleoAviso) ? existente.oleoAviso : null,
@@ -5886,12 +5942,12 @@ body.sio-menu-aberto{overflow:hidden}
         const tipoDoc = document.getElementById('tipoDocumento').value;
         const data = document.getElementById('data').value ? document.getElementById('data').value.split('-').reverse().join('/') : '-';
         const obs = document.getElementById('observacoes').value.trim();
-        const totalPecas = document.getElementById('lblTotalPecas').innerText;
-        const totalMO = document.getElementById('lblTotalMO').innerText;
-        const total = document.getElementById('lblTotal').innerText;
         const cfg = obterConfig();
 
         const orcamentoTemp = coletarDadosOrcamento();
+        const totalPecas = orcamentoTemp.totalPecas;
+        const totalMO = orcamentoTemp.totalMO;
+        const total = orcamentoTemp.total;
         if (orcamentoTemp.itens.length === 0) {
             alert("Adicione pelo menos um item válido.");
             return null;
@@ -6373,7 +6429,6 @@ body.sio-menu-aberto{overflow:hidden}
         const tipoDoc = document.getElementById('tipoDocumento').value;
         const veiculo = document.getElementById('veiculo').value.trim() || 'VEICULO';
         const placa = document.getElementById('placa').value.trim() || 'SEM_PLACA';
-        const total = document.getElementById('lblTotal').innerText;
         const cfg = obterConfig();
 
         if (!cliente) { alert("Preencha o nome do cliente."); return; }
@@ -6390,7 +6445,9 @@ body.sio-menu-aberto{overflow:hidden}
         textoMensagem += `🚗 *Veículo:* ${veiculo} - ${placa}\n`;
 
         // Itens: descrição em destaque, depois peça (se houver) e mão de obra em linhas separadas
-        const itensOrc = coletarDadosOrcamento().itens;
+        const orcWhats = coletarDadosOrcamento();
+        const total = orcWhats.total;
+        const itensOrc = orcWhats.itens;
         if (itensOrc.length > 0) {
             textoMensagem += `\n🔧 *ITENS*\n`;
             itensOrc.forEach((item, i) => {
@@ -6474,6 +6531,87 @@ body.sio-menu-aberto{overflow:hidden}
 
     function filtrarHistorico() { renderizarTabelaHistorico(); }
     function fecharHistorico() { document.getElementById('modalHistorico').style.display = "none"; }
+
+    // ===== Histórico do veículo pela placa (reunião 2026-12-21) =====
+    // Só usa dados já salvos nos orçamentos/OS; nenhuma coleta nova.
+    function normalizarPlacaVeiculo(placa) {
+        return String(placa || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    }
+    function abrirHistoricoVeiculo() {
+        document.getElementById('filtroPlacaVeiculo').value = '';
+        renderizarHistoricoVeiculo();
+        document.getElementById('modalHistoricoVeiculo').style.display = "block";
+    }
+    function fecharHistoricoVeiculo() { document.getElementById('modalHistoricoVeiculo').style.display = "none"; }
+    function buscarPlacaHistoricoVeiculo(placa) {
+        document.getElementById('filtroPlacaVeiculo').value = placa;
+        renderizarHistoricoVeiculo();
+    }
+    function checklistAssinadoRegistro(orc) {
+        const chks = [orc && orc.checklistVinculado].concat((orc && Array.isArray(orc.checklistsComplementares)) ? orc.checklistsComplementares : []);
+        return chks.some(function(chk) {
+            return chk && chk.assinaturaCliente && chk.assinaturaCliente.status === 'aprovado';
+        });
+    }
+    function renderizarHistoricoVeiculo() {
+        const listaDiv = document.getElementById('listaHistoricoVeiculo');
+        const filtro = normalizarPlacaVeiculo(document.getElementById('filtroPlacaVeiculo').value);
+        const registros = lerHistorico().filter(o => o && normalizarPlacaVeiculo(o.placa));
+        const ordenar = function(a, b) {
+            const da = String(a.dataOS || a.data || ''), db = String(b.dataOS || b.data || '');
+            if (da !== db) return db.localeCompare(da);
+            return Number(b.id) - Number(a.id);
+        };
+        if (!filtro) {
+            const recentes = [];
+            const vistas = {};
+            registros.slice().sort(ordenar).forEach(function(o) {
+                const np = normalizarPlacaVeiculo(o.placa);
+                if (!vistas[np]) { vistas[np] = true; recentes.push(o); }
+            });
+            if (!recentes.length) {
+                listaDiv.innerHTML = "<p style='text-align:center; padding: 15px; color: #777;'>Nenhum veículo com placa salva ainda.</p>";
+                return;
+            }
+            listaDiv.innerHTML = "<p style='color:#64748b; font-size:13px; margin:4px 2px 10px;'>Veículos recentes — toque para ver as passagens, ou busque pela placa acima.</p>"
+                + recentes.slice(0, 10).map(function(o) {
+                    return '<div class="card-historico-item hist-clicavel" onclick="buscarPlacaHistoricoVeiculo(\'' + escapeHtml(normalizarPlacaVeiculo(o.placa)) + '\')">'
+                        + '<div class="hist-top"><b>' + escapeHtml(o.placa) + '</b></div>'
+                        + '<div class="hist-modelo">' + escapeHtml(o.veiculo || '-') + '</div>'
+                        + '<div class="hist-cliente">Cliente: ' + escapeHtml(o.cliente || '-') + '</div></div>';
+                }).join('');
+            return;
+        }
+        const passagens = registros.filter(o => normalizarPlacaVeiculo(o.placa).includes(filtro)).sort(ordenar);
+        if (!passagens.length) {
+            listaDiv.innerHTML = "<p style='text-align:center; padding: 15px; color: #777;'>Nenhuma passagem encontrada para esta placa.</p>";
+            return;
+        }
+        listaDiv.innerHTML = passagens.map(function(orc) {
+            const ehOS = orc.tipoDocumento === 'ORDEM DE SERVIÇO';
+            const dataTxt = String(orc.dataOS || orc.data || '').split('-').reverse().join('/') || 'Sem data';
+            const servicos = (Array.isArray(orc.itens) ? orc.itens : [])
+                .map(i => String((i && i.descricao) || '').trim()).filter(Boolean);
+            const autorizado = (typeof totalAutorizadoAprovacao === 'function') ? totalAutorizadoAprovacao(orc) : null;
+            const valorTxt = autorizado !== null && autorizado !== undefined
+                ? 'Autorizado: ' + moedaAprovacao(autorizado)
+                : (orc.total || moedaAprovacao(Number(orc.totalNum) || 0));
+            const selos = [];
+            if (checklistAssinadoRegistro(orc)) selos.push('<span style="background:#dcfce7;color:#15803d;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700;">Checklist assinado</span>');
+            const qtdRetrabalho = (Array.isArray(orc.retrabalhos) ? orc.retrabalhos.filter(r => r && typeof r === 'object').length : 0);
+            if (qtdRetrabalho) selos.push('<span style="background:#ffe4e6;color:#9f1239;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700;">Retrabalho' + (qtdRetrabalho > 1 ? ' x' + qtdRetrabalho : '') + '</span>');
+            return '<div class="card-historico-item hist-clicavel" onclick="fecharHistoricoVeiculo();carregarOrcamento(' + Number(orc.id) + ')">'
+                + '<div class="hist-top"><b>' + escapeHtml(orc.placa || '') + '</b>'
+                + '<span class="hist-num">' + (ehOS ? 'OS' : 'Orçamento') + ' Nº ' + escapeHtml(orc.numOrcamento || '-') + '</span></div>'
+                + '<div class="hist-modelo">' + escapeHtml(orc.veiculo || '-') + ' · ' + escapeHtml(dataTxt) + '</div>'
+                + '<div class="hist-cliente">Cliente: ' + escapeHtml(orc.cliente || '-') + '</div>'
+                + (servicos.length ? '<div style="color:#334155;font-size:13px;line-height:1.5;margin-top:6px;">' + servicos.map(escapeHtml).join('<br>') + '</div>' : '')
+                + (selos.length ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">' + selos.join('') + '</div>' : '')
+                + '<div class="hist-bottom"><span class="hist-total">' + escapeHtml(valorTxt) + '</span></div>'
+                + '</div>';
+        }).join('');
+    }
+
     function excluirOrcamento(id) {
         if (confirm("Excluir este registro?")) {
             let historico = lerHistorico();
@@ -10455,6 +10593,7 @@ body.sio-menu-aberto{overflow:hidden}
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirPatio()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.5-5A2 2 0 0 1 8.4 9.5h7.2a2 2 0 0 1 1.9 1.5L19 16"/><path d="M3 16h18v3h-2.5"/><path d="M3 19h2.5"/><circle cx="7.5" cy="19" r="1.6"/><circle cx="16.5" cy="19" r="1.6"/></svg>Pátio</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirRecebimento()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/></svg>Contas a Receber</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirAprovacoes()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>Aprovações <span id="badgeAprovacoes" class="sio-menu-badge" style="display:none">0</span></button>
+    <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirHistoricoVeiculo()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h.01M11 9h.01M15 9h.01M7 13h10"/></svg>Histórico do veículo</button>
     <button type="button" class="sio-menu-item sio-menu-oleo" onclick="fecharMenuLateralSio();abrirLembretesOleo()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.2 6 11a6 6 0 0 1-12 0c0-4.8 6-11 6-11z"/></svg>Lembretes de óleo <span id="badgeLembretesOleo" class="sio-menu-badge" style="display:none">0</span></button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirAutopecas()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Autopeças (cotação)</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirChatSio()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M9.5 10a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.8-1.1 1.6"/><circle cx="12" cy="16.6" r=".6" fill="currentColor"/></svg>Ajuda</button>
