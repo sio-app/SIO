@@ -6162,8 +6162,32 @@ body.sio-menu-aberto{overflow:hidden}
             return;
         }
 
+        // OS de produção é o documento que o produtivo executa: com
+        // aprovação registrada, só entra item autorizado pelo cliente.
+        // Item não autorizado, complemento recusado/aguardando e item
+        // novo ainda sem aprovação NÃO entram (nem marcados) — diferente
+        // do PDF do cliente, onde vão separados no fim. Item parcial
+        // (base autorizada, aumento pendente/recusado) entra como
+        // autorizado, sem destacar o aumento. Cascata acompanha a base:
+        // base autorizada inclui a cascata; base não autorizada exclui.
+        // Sem aprovação registrada, entram todos os itens, como antes.
+        let itensProducao = orcamentoTemp.itens;
+        if (orcamentoTemp.aprovacaoStatus === 'recusado') {
+            itensProducao = [];
+        } else if (orcamentoTemp.aprovacaoStatus === 'aprovado') {
+            const analiseProducao = analisarAprovacaoItens(orcamentoTemp, orcamentoTemp.itens);
+            itensProducao = orcamentoTemp.itens.filter(function(item, index) {
+                const info = analiseProducao.itens[index];
+                return !!(info && info.valorAprovado > 0.005);
+            });
+        }
+        if (itensProducao.length === 0) {
+            alert("Nenhum item autorizado pelo cliente para gerar a OS de produção.");
+            return;
+        }
+
         let linhas = '';
-        orcamentoTemp.itens.forEach(item => {
+        itensProducao.forEach(item => {
             let servicos = [];
             if (item.troca) servicos.push('T');
             if (item.ri && !item.troca) servicos.push('R&I');
