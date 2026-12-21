@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Aprovação de orçamento — SIO</title>
+<title>Aprovação — SIO</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; background: #f1f5f9; color: #1e293b; padding: 16px; }
@@ -61,6 +61,17 @@
   .assinante-nome { margin-top: 13px; }
   .assinante-nome input { width: 100%; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; font-size: 15px; font-family: inherit; text-transform: uppercase; }
   .assinatura-registrada { max-width: 320px; width: 100%; margin: 10px auto 4px; display: block; background: #fff; border-bottom: 1px solid #94a3b8; }
+  .chk-grade { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 14px; }
+  .chk-campo { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; background: #f8fafc; }
+  .chk-campo .rotulo { font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .04em; }
+  .chk-campo .valor { font-size: 18px; font-weight: 800; color: #1e293b; margin-top: 2px; }
+  .chk-vistas { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 6px; }
+  .chk-vista { border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px; }
+  .chk-vista .nome { font-size: 13px; font-weight: 800; color: #1e293b; margin-bottom: 6px; }
+  .chk-quadro { position: relative; height: 92px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; }
+  .chk-ponto { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: #dc2626; color: #fff; font-size: 9px; font-weight: 800; display: flex; align-items: center; justify-content: center; transform: translate(-50%, -50%); border: 1.5px solid #fff; box-shadow: 0 1px 3px rgba(15,23,42,.35); }
+  .chk-sem-avaria { font-size: 12px; color: #94a3b8; text-align: center; padding-top: 36px; }
+  .chk-obs { font-size: 14px; line-height: 1.55; color: #334155; border: 1px solid #e2e8f0; border-radius: 10px; padding: 11px 12px; margin-bottom: 12px; white-space: pre-wrap; }
 </style>
 </head>
 <body>
@@ -70,7 +81,7 @@
     <div class="sub" id="subTitulo">Orçamento para aprovação</div>
   </div>
   <div class="corpo" id="conteudo">
-    <div class="aviso"><div class="texto">Carregando orçamento...</div></div>
+    <div class="aviso"><div class="texto">Carregando...</div></div>
   </div>
 </div>
 <div class="rodape">Aceite assinado na tela, registrado com data e hora · SIO</div>
@@ -122,6 +133,8 @@ function msDe(v) {
 
 let dados = null;
 let marcados = [];
+function ehChecklist() { return !!(dados && dados.tipoLink === 'checklist' && dados.checklist); }
+function rotuloChecklist() { return String((dados && dados.checklist && dados.checklist.rotulo) || 'Checklist de entrada'); }
 function ehComplemento() {
   return /COMPLEMENTO|REAVALIA/i.test(String((dados && dados.numeroOrcamento) || ''));
 }
@@ -146,11 +159,17 @@ function valorAdicionalItem(item) {
     ? (Number(item.valorAdicional) || 0) : (Number(item && item.valor) || 0);
 }
 function rotuloDoc() {
+  if (ehChecklist()) return rotuloChecklist();
   if (temGrupo('complemento') && temGrupo('reavaliacao')) return 'Complemento e item para reavaliação';
   if (temGrupo('reavaliacao')) return 'Item para reavaliação';
   return ehComplemento() ? 'Complemento do orçamento' : 'Orçamento';
 }
 function textoAvisoLink() {
+  if (ehChecklist()) {
+    return 'Confira o checklist de entrada do seu veículo: KM, combustível e as avarias registradas. '
+      + 'Se estiver tudo certo, confirme e assine. Se discordar de algo, conte o motivo e assine a discordância. '
+      + 'As fotos das avarias vão no PDF que a oficina encaminha depois da assinatura. Este link vale por 24 horas.';
+  }
   if (temGrupo('complemento') && temGrupo('reavaliacao')) {
     return 'Este link tem o complemento do orçamento e, separado abaixo, um item não autorizado anteriormente para você reavaliar. '
       + 'O item para reavaliação vai desmarcado: só entra se você marcar e assinar. O que você já aprovou continua valendo. Este link vale por 24 horas.';
@@ -187,14 +206,17 @@ function atualizarTotal() {
   const btn = document.getElementById('btnAutorizar');
   const status = document.getElementById('assinaturaStatus');
   const assinou = assinaturaDesenhada && nomeAssinante().length >= 2;
-  const pronto = marcados.some(Boolean) && assinou;
+  const motivoEl = document.getElementById('motivoRecusa');
+  const motivoOk = !ehChecklist() || (motivoEl && motivoEl.value.trim().length >= 3);
+  const pronto = ehChecklist() ? assinou : (marcados.some(Boolean) && assinou);
   if (btn) btn.disabled = !pronto;
   const btnConfRecusa = document.getElementById('btnConfirmarRecusa');
-  if (btnConfRecusa) btnConfRecusa.disabled = !assinou;
+  if (btnConfRecusa) btnConfRecusa.disabled = !(assinou && motivoOk);
   if (status) {
     if (!assinaturaDesenhada && !assinaturaAtiva) { status.textContent = 'Toque no quadro para assinar.'; status.className = 'assinatura-status'; }
-    else if (!assinaturaDesenhada) { status.textContent = 'Assine no quadro para autorizar ou não autorizar.'; status.className = 'assinatura-status'; }
-    else if (!marcados.some(Boolean)) { status.textContent = 'Marque ao menos um item para autorizar.'; status.className = 'assinatura-status'; }
+    else if (!assinaturaDesenhada) { status.textContent = ehChecklist() ? 'Assine no quadro para confirmar ou discordar.' : 'Assine no quadro para autorizar ou não autorizar.'; status.className = 'assinatura-status'; }
+    else if (!ehChecklist() && !marcados.some(Boolean)) { status.textContent = 'Marque ao menos um item para autorizar.'; status.className = 'assinatura-status'; }
+    else if (ehChecklist() && !motivoOk && document.getElementById('areaMotivo') && document.getElementById('areaMotivo').style.display === 'block') { status.textContent = 'Conte o motivo da discordância.'; status.className = 'assinatura-status'; }
     else if (nomeAssinante().length < 2) { status.textContent = 'Informe o nome de quem está assinando.'; status.className = 'assinatura-status'; }
     else if (assinaturaAtiva) { status.textContent = 'Assinatura pronta — toque em Concluir para travar.'; status.className = 'assinatura-status ok'; }
     else { status.textContent = 'Assinatura pronta.'; status.className = 'assinatura-status ok'; }
@@ -274,7 +296,84 @@ function exportarAssinatura() {
   const png = saida.toDataURL('image/png');
   return png.length <= 150000 ? png : null;
 }
+function htmlAssinatura(ajuda) {
+  return '<div class="assinatura-area"><label for="quadroAssinatura">Sua assinatura *</label>' +
+    '<div class="assinatura-ajuda">' + esc(ajuda) + '</div>' +
+    '<div class="assinatura-quadro-wrap"><canvas id="quadroAssinatura" width="1000" height="360" aria-label="Quadro para assinar com o dedo"></canvas>' +
+    '<button type="button" class="assinatura-ativar" id="btnAtivarAssinatura">Toque aqui para assinar<span>O quadro só registra depois deste toque. Pode rolar a página por cima dele sem riscar.</span></button></div>' +
+    '<div class="assinatura-acoes"><button type="button" class="btn-limpar" id="btnLimparAssinatura">Limpar e refazer</button>' +
+    '<button type="button" class="btn-concluir-assinatura" id="btnConcluirAssinatura" style="display:none">Concluir assinatura</button>' +
+    '<span class="assinatura-status" id="assinaturaStatus">Toque no quadro para assinar.</span></div>' +
+    '<div class="assinante-nome"><label for="assinanteNome">Nome de quem está assinando *</label>' +
+    '<input id="assinanteNome" maxlength="120" autocomplete="name" value="' + esc(dados.clienteNome || '') + '"></div></div>';
+}
+function desenharFormularioChecklist() {
+  const chk = dados.checklist || {};
+  document.getElementById('oficinaNome').textContent = dados.oficinaNome || 'Checklist';
+  document.getElementById('subTitulo').textContent = rotuloChecklist() + ' para assinatura';
+  document.title = rotuloChecklist() + ' — SIO';
+  marcados = [];
+  const avarias = Array.isArray(chk.avarias) ? chk.avarias : [];
+  const vistas = ['Frente', 'Lado Direito', 'Lado Esquerdo', 'Traseira', 'Teto'];
+  const dataChk = chk.dataChecklist ? new Date(Number(chk.dataChecklist)) : null;
+  const p2 = function(x) { return String(x).padStart(2, '0'); };
+  const dataTxt = dataChk && !isNaN(dataChk.getTime())
+    ? p2(dataChk.getDate()) + '/' + p2(dataChk.getMonth() + 1) + '/' + dataChk.getFullYear() : '-';
+  let html = '<div class="dados">' +
+    (dados.clienteNome ? 'Cliente: <b>' + esc(dados.clienteNome) + '</b><br>' : '') +
+    'Veículo: <b>' + esc(dados.veiculo || '-') + '</b>' +
+    (dados.placa ? ' · Placa <b>' + esc(dados.placa) + '</b>' : '') +
+    (dados.numeroOrcamento ? '<br>Registro Nº <b>' + esc(dados.numeroOrcamento) + '</b>' : '') +
+    '</div>' +
+    '<div class="validade">' + esc(textoAvisoLink()) + '</div>' +
+    '<div class="chk-grade">' +
+    '<div class="chk-campo"><div class="rotulo">KM de entrada</div><div class="valor">' + esc(chk.km || 'Não informado') + '</div></div>' +
+    '<div class="chk-campo"><div class="rotulo">Combustível</div><div class="valor">' + esc(chk.combustivel || 'Não informado') + '</div></div>' +
+    '<div class="chk-campo"><div class="rotulo">Data</div><div class="valor">' + esc(dataTxt) + '</div></div>' +
+    '<div class="chk-campo"><div class="rotulo">Avarias registradas</div><div class="valor">' + avarias.length + '</div></div>' +
+    '</div>';
+  if (chk.modelo) html += '<div class="dados">Modelo de checklist: <b>' + esc(chk.modelo) + '</b></div>';
+  html += '<div class="secao-titulo">Avarias registradas</div>' +
+    '<div class="secao-ajuda">Pontos marcados em cada vista do veículo, do jeito que foram registrados na oficina. As fotos das avarias vão no PDF depois da assinatura.</div>' +
+    '<div class="chk-vistas">';
+  vistas.forEach(function(vista) {
+    const pontos = avarias.filter(function(a) { return a && a.vista === vista; });
+    html += '<div class="chk-vista"><div class="nome">' + esc(vista) + ' (' + pontos.length + ')</div><div class="chk-quadro">' +
+      (pontos.length
+        ? pontos.map(function(a, i) {
+            const x = Math.min(96, Math.max(4, Number(a.x) || 0));
+            const y = Math.min(92, Math.max(8, Number(a.y) || 0));
+            return '<span class="chk-ponto" style="left:' + x + '%;top:' + y + '%">' + (i + 1) + '</span>';
+          }).join('')
+        : '<div class="chk-sem-avaria">Sem avaria marcada</div>') +
+      '</div></div>';
+  });
+  html += '</div>';
+  if (chk.observacoes) {
+    html += '<div class="secao-titulo">Observações</div><div class="chk-obs">' + esc(chk.observacoes) + '</div>';
+  }
+  assinaturaDesenhada = false; assinaturaAtiva = false; assinaturaPontos = []; assinaturaDistancia = 0;
+  html += htmlAssinatura('Toque no quadro para ativar e assine com o dedo — a assinatura vale para confirmar ou para discordar. Rolar a página por cima do quadro desativado não risca nada. No computador, assine com o mouse.') +
+    '<button class="btn btn-autorizar" id="btnAutorizar" disabled>Confirmo e assino</button>' +
+    '<button class="btn btn-recusar" id="btnRecusar">Não concordo e assino</button>' +
+    '<div class="motivo" id="areaMotivo"><label for="motivoRecusa">Qual é a discordância? *</label>' +
+    '<textarea id="motivoRecusa" maxlength="500" placeholder="Ex.: o risco na porta não foi registrado, o KM está errado..."></textarea>' +
+    '<button class="btn btn-recusar" id="btnConfirmarRecusa" disabled>Confirmar: não concordo e assino</button></div>';
+  conteudo.innerHTML = html;
+  prepararQuadroAssinatura();
+  document.getElementById('btnAutorizar').addEventListener('click', autorizar);
+  document.getElementById('btnRecusar').addEventListener('click', function() {
+    document.getElementById('areaMotivo').style.display = 'block';
+    this.style.display = 'none';
+    document.getElementById('motivoRecusa').focus();
+    atualizarTotal();
+  });
+  document.getElementById('motivoRecusa').addEventListener('input', atualizarTotal);
+  document.getElementById('btnConfirmarRecusa').addEventListener('click', recusar);
+  atualizarTotal();
+}
 function desenharFormulario() {
+  if (ehChecklist()) { desenharFormularioChecklist(); return; }
   document.getElementById('oficinaNome').textContent = dados.oficinaNome || 'Orçamento';
   document.getElementById('subTitulo').textContent = rotuloDoc() + ' para aprovação';
   marcados = (dados.itens || []).map(function(item) { return marcadoInicial(item); });
@@ -374,8 +473,23 @@ function autorizar() {
   const assinatura = exportarAssinatura();
   const nome = nomeAssinante();
   if (!assinatura || nome.length < 2) {
-    alert('Para autorizar, assine no quadro e confirme o nome de quem está assinando.');
+    alert(ehChecklist() ? 'Para confirmar, assine no quadro e confirme o nome de quem está assinando.' : 'Para autorizar, assine no quadro e confirme o nome de quem está assinando.');
     atualizarTotal();
+    return;
+  }
+  if (ehChecklist()) {
+    if (!confirm('Confirmar o ' + rotuloChecklist().toLowerCase() + ' do veículo ' + (dados.veiculo || '') + (dados.placa ? ' (' + dados.placa + ')' : '') + ', assinado por ' + nome + '?')) return;
+    responder({
+      status: 'aprovado',
+      respondidoEm: serverTimestamp(),
+      itensAprovados: [],
+      totalAprovado: 0,
+      motivoRecusa: null,
+      assinatura: assinatura,
+      assinanteNome: nome
+    }, 'Checklist confirmado e assinado',
+      'Obrigado! Sua confirmação assinada foi registrada agora, com data e hora, e a oficina já pode ver. '
+      + 'O PDF do checklist, com a sua assinatura e as fotos das avarias, será encaminhado pela oficina pelo WhatsApp.');
     return;
   }
   const itens = (dados.itens || []).map(function(item, i) {
@@ -404,11 +518,30 @@ function recusar() {
   const assinatura = exportarAssinatura();
   const nome = nomeAssinante();
   if (!assinatura || nome.length < 2) {
-    alert('Para não autorizar, assine no quadro e confirme o nome de quem está assinando.');
+    alert(ehChecklist() ? 'Para discordar, assine no quadro e confirme o nome de quem está assinando.' : 'Para não autorizar, assine no quadro e confirme o nome de quem está assinando.');
     atualizarTotal();
     return;
   }
   const motivo = (document.getElementById('motivoRecusa').value || '').trim().slice(0, 500);
+  if (ehChecklist()) {
+    if (motivo.length < 3) {
+      alert('Conte o motivo da discordância para a oficina corrigir o checklist.');
+      atualizarTotal();
+      return;
+    }
+    if (!confirm('Discordar do ' + rotuloChecklist().toLowerCase() + ', assinado por ' + nome + '? A oficina receberá o motivo para corrigir e reenviar.')) return;
+    responder({
+      status: 'recusado',
+      respondidoEm: serverTimestamp(),
+      itensAprovados: [],
+      totalAprovado: 0,
+      motivoRecusa: motivo,
+      assinatura: assinatura,
+      assinanteNome: nome
+    }, 'Discordância registrada e assinada',
+      'Sua discordância assinada foi registrada agora, com data e hora, e a oficina recebeu o motivo para corrigir o checklist e reenviar um novo link.');
+    return;
+  }
   if (!confirm('Não autorizar este orçamento, assinado por ' + nome + '?')) return;
   responder({
     status: 'recusado',
@@ -426,20 +559,36 @@ function recusar() {
 }
 async function iniciar() {
   if (!token || token.length < 20) {
-    aviso('Link inválido', 'Este link de aprovação não é válido.<br>Peça um novo link à oficina.', false);
+    aviso('Link inválido', 'Este link não é válido.<br>Peça um novo link à oficina.', false);
     return;
   }
   try {
     const snap = await getDoc(doc(db, 'aprovacoes', token));
     if (!snap.exists()) {
-      aviso('Link inválido', 'Este orçamento não foi encontrado.<br>Peça um novo link à oficina.', false);
+      aviso('Link inválido', 'Este link não foi encontrado.<br>Peça um novo link à oficina.', false);
       return;
     }
     dados = snap.data() || {};
-    document.getElementById('oficinaNome').textContent = dados.oficinaNome || 'Orçamento';
+    document.getElementById('oficinaNome').textContent = dados.oficinaNome || (ehChecklist() ? 'Checklist' : 'Orçamento');
+    if (ehChecklist()) {
+      document.getElementById('subTitulo').textContent = rotuloChecklist() + ' para assinatura';
+      document.title = rotuloChecklist() + ' — SIO';
+    }
     const expira = msDe(dados.expiraEm);
     if (dados.status === 'cancelado') {
-      aviso('Link cancelado', 'A oficina cancelou este link de aprovação.<br>Fale com a oficina para receber um novo.', false);
+      aviso('Link cancelado', 'A oficina cancelou este link.<br>Fale com a oficina para receber um novo.', false);
+    } else if (dados.status === 'aprovado' && ehChecklist()) {
+      aviso(rotuloChecklist() + ' confirmado e assinado',
+        'Este link já foi confirmado e assinado' + (msDe(dados.respondidoEm) ? ' em ' + dataHora(msDe(dados.respondidoEm)) : '') + '.' +
+        (typeof dados.assinatura === 'string' && dados.assinatura.indexOf('data:image/png;base64,') === 0
+          ? '<img class="assinatura-registrada" src="' + dados.assinatura + '" alt="Assinatura registrada"><div>Assinado por <b>' + esc(dados.assinanteNome || '') + '</b></div>' : ''), true);
+    } else if (dados.status === 'recusado' && ehChecklist()) {
+      aviso('Discordância já registrada',
+        'Este link já foi respondido com discordância assinada' + (msDe(dados.respondidoEm) ? ' em ' + dataHora(msDe(dados.respondidoEm)) : '') +
+        (dados.motivoRecusa ? '.<br>Motivo: ' + esc(dados.motivoRecusa) : '') +
+        '.<br>A oficina deve corrigir o checklist e enviar um novo link.' +
+        (typeof dados.assinatura === 'string' && dados.assinatura.indexOf('data:image/png;base64,') === 0
+          ? '<img class="assinatura-registrada" src="' + dados.assinatura + '" alt="Assinatura registrada"><div>Assinado por <b>' + esc(dados.assinanteNome || '') + '</b></div>' : ''), false);
     } else if (dados.status === 'aprovado') {
       const lista = (Array.isArray(dados.itensAprovados) ? dados.itensAprovados : []).map(function(i, idx) {
         const snap = (dados.itens || [])[idx] || {};
@@ -457,7 +606,7 @@ async function iniciar() {
         (typeof dados.assinatura === 'string' && dados.assinatura.indexOf('data:image/png;base64,') === 0
           ? '<img class="assinatura-registrada" src="' + dados.assinatura + '" alt="Assinatura registrada"><div>Assinado por <b>' + esc(dados.assinanteNome || '') + '</b></div>' : ''), false);
     } else if (dados.status !== 'pendente' || (expira && Date.now() > expira)) {
-      aviso('Link expirado', 'Este link de aprovação venceu (validade de 24 horas).<br>Peça um novo link à oficina.', false);
+      aviso('Link expirado', 'Este link venceu (validade de 24 horas).<br>Peça um novo link à oficina.', false);
     } else {
       desenharFormulario();
     }

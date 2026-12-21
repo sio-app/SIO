@@ -2640,7 +2640,13 @@ body.sio-menu-aberto{overflow:hidden}
                         <p><b>Veículo:</b> <span id="resumoVeiculo">-</span></p>
                         <p><b>Avarias:</b> <span id="resumoAvarias">0</span></p>
                     </div>
+                    <div id="areaAssinaturaChecklist" class="no-print" style="margin-top: 10px;"></div>
                     <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px;" class="no-print">
+                        <button type="button" id="btnEnviarAssinaturaChecklist" class="sio-btn sio-btn-primary" onclick="enviarChecklistParaAssinatura()">Enviar para o cliente assinar</button>
+                        <button type="button" id="btnReenviarAssinaturaChecklist" class="sio-btn sio-btn-soft" style="display: none;" onclick="reenviarWhatsAppAssinaturaChecklist()">Reenviar no WhatsApp</button>
+                        <button type="button" id="btnCopiarLinkChecklist" class="sio-btn sio-btn-soft" style="display: none;" onclick="copiarLinkAssinaturaChecklist()">Copiar link</button>
+                        <button type="button" id="btnVerificarAssinaturaChecklist" class="sio-btn sio-btn-soft" style="display: none;" onclick="verificarAssinaturaChecklist()">Verificar resposta</button>
+                        <button type="button" id="btnCancelarLinkChecklist" class="sio-btn sio-btn-soft" style="display: none;" onclick="cancelarLinkAssinaturaChecklist()">Cancelar link</button>
                         <button type="button" id="btnFinalizarChecklist" class="sio-btn sio-btn-primary" onclick="finalizarEEnviarChecklist()">🔒 Finalizar e enviar</button>
                         <button type="button" id="btnEnviarChecklist" class="sio-btn" style="display: none; background: #22C55E; border-color: #22C55E; color: #fff;" onclick="compartilharChecklistPDF()">Enviar checklist</button>
                         <button type="button" class="sio-btn sio-btn-soft" onclick="gerarChecklistPDF()">📄 PDF</button>
@@ -4578,6 +4584,7 @@ body.sio-menu-aberto{overflow:hidden}
         // Mantém a escuta em tempo real alinhada com o que está na tela:
         // só o documento pendente do orçamento aberto é escutado.
         sincronizarEscutaAprovacao();
+        if (typeof sincronizarEscutaChecklistAssinatura === 'function') sincronizarEscutaChecklistAssinatura();
     }
     function gerarTokenAprovacao() {
         const alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -8810,6 +8817,7 @@ body.sio-menu-aberto{overflow:hidden}
         document.getElementById('resumoCliente').innerText = document.getElementById('chkCliente').value || '-';
         document.getElementById('resumoVeiculo').innerText = document.getElementById('chkVeiculo').value || '-';
         document.getElementById('resumoAvarias').innerText = `${contarTotalAvarias()} marcadas`;
+        if (typeof atualizarAssinaturaChecklistUI === 'function') atualizarAssinaturaChecklistUI();
     }
 
     // ---- Checklist finalizado (travado) e checklist complementar ----
@@ -8890,10 +8898,16 @@ body.sio-menu-aberto{overflow:hidden}
             if (el) el.style.display = travado ? 'none' : '';
         });
         const banner = document.getElementById('bannerChecklistFinalizado');
+        const assChk = (chk && chk.assinaturaCliente && typeof chk.assinaturaCliente === 'object') ? chk.assinaturaCliente : null;
+        const stAssChk = assChk ? statusAssinaturaChecklist(chk) : null;
         if (banner) {
             if (travado) {
                 const quando = chk && chk.finalizadoEm ? new Date(chk.finalizadoEm).toLocaleString('pt-BR') : '';
-                banner.textContent = '🔒 Checklist finalizado' + (quando ? ' em ' + quando : '') + '. Não pode mais ser alterado. Para registrar algo novo, use o checklist complementar.';
+                banner.textContent = stAssChk === 'aprovado'
+                    ? '🔒 Checklist confirmado e assinado pelo cliente. Não pode mais ser alterado. Para registrar algo novo, use o checklist complementar.'
+                    : stAssChk === 'pendente'
+                    ? '🔒 Checklist finalizado e aguardando a assinatura do cliente pelo link. Não pode ser alterado enquanto aguarda.'
+                    : '🔒 Checklist finalizado' + (quando ? ' em ' + quando : '') + '. Não pode mais ser alterado. Para registrar algo novo, use o checklist complementar.';
                 banner.style.display = 'block';
             } else {
                 banner.style.display = 'none';
@@ -8902,10 +8916,11 @@ body.sio-menu-aberto{overflow:hidden}
         const btnFin = document.getElementById('btnFinalizarChecklist');
         if (btnFin) btnFin.style.display = travado ? 'none' : '';
         const btnEnviar = document.getElementById('btnEnviarChecklist');
-        if (btnEnviar) btnEnviar.style.display = travado ? '' : 'none';
+        if (btnEnviar) btnEnviar.style.display = (travado && stAssChk !== 'pendente') ? '' : 'none';
         const btnComp = document.getElementById('btnChecklistComplementar');
-        if (btnComp) btnComp.style.display = travado ? '' : 'none';
+        if (btnComp) btnComp.style.display = (travado && stAssChk !== 'pendente') ? '' : 'none';
         renderizarFotosVeiculoChecklist();
+        atualizarAssinaturaChecklistUI();
     }
     function finalizarChecklist() {
         const idOrc = document.getElementById('chkSeletorOrcamento').value;
@@ -8960,6 +8975,453 @@ body.sio-menu-aberto{overflow:hidden}
         a.click();
         setTimeout(function() { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 1500);
     }
+    // ===== Assinatura do checklist pelo cliente (link, 24h) =====
+    // Mesmo aprovar.html e mesma colecao `aprovacoes`, com
+    // tipoLink:'checklist' e snapshot SEM fotos (cliente viu o checklist
+    // sendo feito; as fotos seguem so no aparelho e no PDF). Espelho
+    // dentro do proprio checklist (principal ou complementar), em
+    // assinaturaCliente, sempre valor/null e com historico de envios.
+    // Confirmado assinado: checklist trava. Discordancia assinada:
+    // registra motivo+assinatura e DESTRAVA para a oficina corrigir e
+    // reenviar novo link (cliente nao confirmou; nao fingir confirmacao).
+    const VISTAS_ASSINATURA_CHECKLIST = [
+        ['frente', 'Frente'], ['lado_direito', 'Lado Direito'],
+        ['lado_esquerdo', 'Lado Esquerdo'], ['traseira', 'Traseira'], ['cima', 'Teto']
+    ];
+    function checklistPorRef(orc, ref) {
+        if (!orc) return null;
+        if (String(ref) === 'principal') return orc.checklistVinculado || null;
+        return (orc.checklistsComplementares || []).find(c => String(c.id) === String(ref)) || null;
+    }
+    function rotuloChecklistRef(orc, ref) {
+        if (String(ref) === 'principal') return 'Checklist de entrada';
+        const lista = (orc && orc.checklistsComplementares) || [];
+        const idx = lista.findIndex(c => String(c.id) === String(ref));
+        return idx >= 0 ? 'Checklist complementar ' + (idx + 1) : 'Checklist complementar';
+    }
+    function normalizarEntradaAssinaturaChecklist(r) {
+        r = (r && typeof r === 'object') ? r : {};
+        return {
+            token: r.token ? String(r.token) : null,
+            status: r.status ? String(r.status) : null,
+            enviadaEm: r.enviadaEm ? Number(r.enviadaEm) : null,
+            expiraEm: r.expiraEm ? Number(r.expiraEm) : null,
+            respondidaEm: r.respondidaEm ? Number(r.respondidaEm) : null,
+            motivo: r.motivo ? String(r.motivo).slice(0, 500) : null,
+            assinatura: assinaturaAprovacaoValida(r.assinatura),
+            assinanteNome: nomeAssinanteAprovacao(r.assinanteNome),
+            totalAvarias: (r.totalAvarias === null || r.totalAvarias === undefined) ? null : Number(r.totalAvarias) || 0
+        };
+    }
+    function normalizarAssinaturaChecklist(a) {
+        if (!a || typeof a !== 'object') return null;
+        const atual = normalizarEntradaAssinaturaChecklist(a);
+        atual.vistaEm = a.vistaEm ? Number(a.vistaEm) : null;
+        atual.historico = (Array.isArray(a.historico) ? a.historico : [])
+            .map(normalizarEntradaAssinaturaChecklist)
+            .sort((x, y) => (x.enviadaEm || 0) - (y.enviadaEm || 0));
+        return atual;
+    }
+    function statusAssinaturaChecklist(chk) {
+        const a = chk && chk.assinaturaCliente;
+        if (!a || !a.status) return null;
+        if (a.status === 'pendente' && a.expiraEm && Date.now() > Number(a.expiraEm)) return 'expirado';
+        return a.status;
+    }
+    function salvarOrcamentoChecklistAssinatura(orc) {
+        const hist = lerHistorico();
+        const i = hist.findIndex(o => o.id == orc.id);
+        if (i < 0) return null;
+        orc.atualizadoEm = Date.now();
+        hist[i] = orc;
+        salvarHistorico(hist);
+        if (window.usuarioFirebaseId && window.firebaseDb && typeof agendarEnvioOrcamentoNuvem === 'function') {
+            agendarEnvioOrcamentoNuvem(orc, true);
+        }
+        if (typeof atualizarBadgeAprovacoes === 'function') atualizarBadgeAprovacoes();
+        return orc;
+    }
+    function atualizarAssinaturaChecklistUI() {
+        const area = document.getElementById('areaAssinaturaChecklist');
+        if (!area) return;
+        const orc = obterOrcChecklist();
+        const chk = obterChecklistAtual(orc);
+        const a = chk ? normalizarAssinaturaChecklist(chk.assinaturaCliente) : null;
+        const st = statusAssinaturaChecklist(chk);
+        const mostrar = function(id, sim) {
+            const b = document.getElementById(id);
+            if (b) b.style.display = sim ? '' : 'none';
+        };
+        const btnEnviar = document.getElementById('btnEnviarAssinaturaChecklist');
+        mostrar('btnEnviarAssinaturaChecklist', st !== 'pendente' && st !== 'aprovado');
+        if (btnEnviar) btnEnviar.textContent = (st === 'expirado' || st === 'cancelado' || st === 'recusado')
+            ? 'Enviar novo link para o cliente assinar' : 'Enviar para o cliente assinar';
+        mostrar('btnReenviarAssinaturaChecklist', st === 'pendente');
+        mostrar('btnCopiarLinkChecklist', st === 'pendente');
+        mostrar('btnVerificarAssinaturaChecklist', st === 'pendente');
+        mostrar('btnCancelarLinkChecklist', st === 'pendente');
+        if (!a || !st) {
+            area.innerHTML = '<div style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;padding:8px;border-radius:6px;font-size:11px;line-height:1.5;">'
+                + 'Cliente presente? Envie o link para ele conferir e <b>assinar o checklist no celular dele</b>. '
+                + 'Ao enviar, o checklist é finalizado e travado. As fotos não vão no link: depois da assinatura, '
+                + 'o PDF sai com a assinatura dele e as fotos das avarias para encaminhar pelo WhatsApp.</div>';
+            return;
+        }
+        let html = '';
+        if (st === 'pendente') {
+            html = '<div style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:8px;border-radius:6px;font-size:11px;line-height:1.5;">'
+                + '<b>Aguardando a assinatura do cliente</b> — link enviado em ' + escapeHtml(dataHoraAprovacao(a.enviadaEm))
+                + ', válido até ' + escapeHtml(dataHoraAprovacao(a.expiraEm)) + '. Quando ele assinar, o retorno aparece aqui e na caixa de Aprovações.</div>';
+        } else if (st === 'aprovado') {
+            html = '<div style="background:#dcfce7;border:1px solid #22C55E;color:#14532d;padding:8px;border-radius:6px;font-size:11px;line-height:1.5;">'
+                + '<b>Assinado pelo cliente</b> — confirmado em ' + escapeHtml(dataHoraAprovacao(a.respondidaEm))
+                + (a.assinanteNome ? ' · assinado por <b>' + escapeHtml(a.assinanteNome) + '</b>' : '')
+                + '. Gere o PDF e encaminhe pelo WhatsApp: ele sai com a assinatura e as fotos das avarias.'
+                + (a.assinatura ? '<img id="miniAssinaturaChecklist" src="' + a.assinatura + '" alt="Assinatura do cliente" style="display:block;max-width:220px;width:100%;margin-top:6px;background:#fff;border-bottom:1px solid #94a3b8;cursor:pointer;">' : '')
+                + '</div>';
+        } else if (st === 'recusado') {
+            html = '<div style="background:#fee2e2;border:1px solid #f0c4c4;color:#7f1d1d;padding:8px;border-radius:6px;font-size:11px;line-height:1.5;">'
+                + '<b>Discordância assinada pelo cliente</b> em ' + escapeHtml(dataHoraAprovacao(a.respondidaEm))
+                + (a.assinanteNome ? ' · assinado por <b>' + escapeHtml(a.assinanteNome) + '</b>' : '')
+                + (a.motivo ? '<br><b>Motivo:</b> ' + escapeHtml(a.motivo) : '')
+                + '<br>O checklist foi <b>destravado para correção</b>: corrija o que ele apontou e envie um novo link para assinar.'
+                + (a.assinatura ? '<img id="miniAssinaturaChecklist" src="' + a.assinatura + '" alt="Assinatura do cliente" style="display:block;max-width:220px;width:100%;margin-top:6px;background:#fff;border-bottom:1px solid #94a3b8;cursor:pointer;">' : '')
+                + '</div>';
+        } else if (st === 'expirado') {
+            html = '<div style="background:#f1f5f9;border:1px solid #cbd5e1;color:#475569;padding:8px;border-radius:6px;font-size:11px;line-height:1.5;">'
+                + '<b>Link de assinatura expirado</b> (validade de 24 horas) sem resposta. Envie um novo link para o cliente assinar.</div>';
+        } else if (st === 'cancelado') {
+            html = '<div style="background:#f1f5f9;border:1px solid #cbd5e1;color:#475569;padding:8px;border-radius:6px;font-size:11px;line-height:1.5;">'
+                + '<b>Link de assinatura cancelado</b> pela oficina. Envie um novo link quando quiser.</div>';
+        }
+        if (a.historico.length) {
+            const rotulos = { pendente: 'aguardando', aprovado: 'confirmado e assinado', recusado: 'discordância assinada', expirado: 'expirado', cancelado: 'cancelado' };
+            html += '<div style="font-size:11px;color:#475569;line-height:1.6;margin-top:6px;"><b>Envios para assinatura:</b><br>'
+                + a.historico.map(function(r, i) {
+                    const stR = (r.status === 'pendente' && r.expiraEm && Date.now() > r.expiraEm) ? 'expirado' : r.status;
+                    return 'Envio ' + (i + 1) + ' — ' + escapeHtml(rotulos[stR] || stR || '')
+                        + ' · enviado em ' + escapeHtml(dataHoraAprovacao(r.enviadaEm) || '—')
+                        + (r.respondidaEm ? ' · respondido em ' + escapeHtml(dataHoraAprovacao(r.respondidaEm)) : '')
+                        + (r.assinanteNome ? ' · ' + escapeHtml(r.assinanteNome) : '')
+                        + (r.motivo ? ' · motivo: ' + escapeHtml(r.motivo) : '');
+                }).join('<br>') + '</div>';
+        }
+        area.innerHTML = html;
+        const mini = document.getElementById('miniAssinaturaChecklist');
+        if (mini && a.assinatura) mini.addEventListener('click', function() {
+            ampliarAssinaturaAprovacao(a.assinatura, a.assinanteNome, a.respondidaEm, false);
+        });
+    }
+    function snapshotAssinaturaChecklist(orc, chk, ref, agora) {
+        const avarias = [];
+        VISTAS_ASSINATURA_CHECKLIST.forEach(function(v) {
+            const pontos = (chk.avarias && Array.isArray(chk.avarias[v[0]])) ? chk.avarias[v[0]] : [];
+            pontos.forEach(function(p) {
+                if (avarias.length < 100) avarias.push({
+                    vista: v[1],
+                    x: Math.round(Math.min(100, Math.max(0, Number(p && p.x) || 0)) * 10) / 10,
+                    y: Math.round(Math.min(100, Math.max(0, Number(p && p.y) || 0)) * 10) / 10
+                });
+            });
+        });
+        return {
+            ref: String(ref),
+            rotulo: rotuloChecklistRef(orc, ref),
+            modelo: String(chk.modelo || document.getElementById('chkModelo').value || ''),
+            km: String(chk.km || ''),
+            combustivel: String(chk.combustivel || ''),
+            observacoes: String(chk.observacoes || '').slice(0, 1000),
+            totalAvarias: avarias.length,
+            avarias: avarias,
+            dataChecklist: Number(chk.finalizadoEm) || agora
+        };
+    }
+    function mensagemWhatsAppAssinaturaChecklist(orc, chk, link) {
+        const primeiroNome = String(orc.cliente || '').trim().split(' ')[0];
+        return 'Olá' + (primeiroNome ? ', ' + primeiroNome : '') + '! Segue o checklist de entrada do seu '
+            + (orc.veiculo || 'veículo') + (orc.placa ? ' (' + orc.placa + ')' : '')
+            + ' para você conferir e assinar: ' + link
+            + '\n\nConfira KM, combustível e as avarias registradas. Se estiver tudo certo, toque em "Confirmo e assino". '
+            + 'Se discordar de algo, toque em "Não concordo e assino" e conte o motivo. '
+            + 'As fotos das avarias vão no PDF que a oficina encaminha depois da assinatura. O link vale por 24 horas.';
+    }
+    async function enviarChecklistParaAssinatura() {
+        if (!window.usuarioFirebaseId || !window.firebaseDb) {
+            alert('Faça login para enviar o link de assinatura (ele fica registrado na nuvem).');
+            return;
+        }
+        let orc = obterOrcChecklist();
+        if (!orc) { alert('Selecione o orçamento vinculado primeiro.'); return; }
+        const ref = checklistAtualRef;
+        if (!checklistAtualFinalizado()) autoSalvarChecklistTempoReal();
+        orc = obterOrcChecklist();
+        let chk = obterChecklistAtual(orc);
+        if (!chk) { alert('Faça o checklist antes de enviar para o cliente assinar.'); return; }
+        const stAtual = statusAssinaturaChecklist(chk);
+        if (stAtual === 'aprovado') { alert('Este checklist já foi confirmado e assinado pelo cliente.'); return; }
+        if (stAtual === 'pendente') { alert('Já existe um link aguardando a assinatura do cliente. Use "Reenviar no WhatsApp", "Copiar link" ou cancele o link antes de enviar outro.'); return; }
+        const jaFinalizado = !!chk.finalizado;
+        if (!jaFinalizado && !confirm('Enviar para o cliente assinar?\n\nO checklist será finalizado e travado do jeito que está (avarias, fotos, KM, combustível e observações). '
+            + 'O cliente confere no celular dele e assina confirmando — ou discorda com motivo assinado, e aí o checklist destrava para você corrigir e reenviar.')) return;
+        const cfg = obterConfig();
+        const token = gerarTokenAprovacao();
+        const agora = Date.now();
+        const snapshot = snapshotAssinaturaChecklist(orc, chk, ref, agora);
+        const documento = {
+            oficinaUid: window.usuarioFirebaseId,
+            orcamentoId: Number(orc.id),
+            oficinaNome: String(cfg.nome || ''),
+            clienteNome: String(orc.cliente || ''),
+            veiculo: String(orc.veiculo || ''),
+            placa: String(orc.placa || ''),
+            numeroOrcamento: String(orc.numOrcamento || ''),
+            tipoLink: 'checklist',
+            checklist: snapshot,
+            itens: [],
+            total: 0,
+            status: 'pendente',
+            criadoEm: agora,
+            expiraEm: agora + 24 * 60 * 60 * 1000,
+            respondidoEm: null,
+            itensAprovados: [],
+            totalAprovado: null,
+            motivoRecusa: null,
+            assinatura: null,
+            assinanteNome: null
+        };
+        try {
+            const fs = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
+            await fs.setDoc(fs.doc(window.firebaseDb, 'aprovacoes', token), Object.assign({}, documento, {
+                criadoEm: fs.Timestamp.fromMillis(documento.criadoEm),
+                expiraEm: fs.Timestamp.fromMillis(documento.expiraEm)
+            }));
+        } catch (e) {
+            console.error('Erro ao gerar link de assinatura do checklist:', e);
+            alert('Não foi possível gerar o link de assinatura. Verifique a internet e as regras do Firebase (coleção aprovacoes) e tente novamente.');
+            return;
+        }
+        orc = obterOrcChecklist();
+        chk = obterChecklistAtual(orc);
+        if (!chk) return;
+        const anterior = normalizarAssinaturaChecklist(chk.assinaturaCliente);
+        const entrada = {
+            token: token, status: 'pendente', enviadaEm: agora, expiraEm: documento.expiraEm,
+            respondidaEm: null, motivo: null, assinatura: null, assinanteNome: null,
+            totalAvarias: snapshot.totalAvarias
+        };
+        chk.assinaturaCliente = Object.assign({}, entrada, {
+            vistaEm: null,
+            historico: (anterior ? anterior.historico : []).concat([entrada])
+        });
+        chk.finalizado = true;
+        if (!chk.finalizadoEm) chk.finalizadoEm = agora;
+        salvarOrcamentoChecklistAssinatura(orc);
+        renderizarAbasChecklists();
+        aplicarTravaChecklist();
+        sincronizarEscutaChecklistAssinatura();
+        const link = urlAprovacao(token);
+        const tel = String(orc.telefone || '').replace(/\D/g, '');
+        if (tel.length === 11) {
+            window.open('https://wa.me/55' + tel + '?text=' + encodeURIComponent(mensagemWhatsAppAssinaturaChecklist(orc, chk, link)), '_blank');
+        } else {
+            alert('Link de assinatura gerado, mas o telefone do cliente está em branco ou incompleto.\n\nUse "Copiar link" para enviar por outro canal:\n' + link);
+        }
+    }
+    function linkAssinaturaChecklistAtual() {
+        const orc = obterOrcChecklist();
+        const chk = obterChecklistAtual(orc);
+        const a = chk ? normalizarAssinaturaChecklist(chk.assinaturaCliente) : null;
+        return (a && a.token && statusAssinaturaChecklist(chk) === 'pendente') ? { orc: orc, chk: chk, a: a, link: urlAprovacao(a.token) } : null;
+    }
+    function reenviarWhatsAppAssinaturaChecklist() {
+        const atual = linkAssinaturaChecklistAtual();
+        if (!atual) { alert('Nenhum link de assinatura ativo neste checklist.'); return; }
+        const tel = String(atual.orc.telefone || '').replace(/\D/g, '');
+        if (tel.length === 11) {
+            window.open('https://wa.me/55' + tel + '?text=' + encodeURIComponent(mensagemWhatsAppAssinaturaChecklist(atual.orc, atual.chk, atual.link)), '_blank');
+        } else {
+            alert('Telefone do cliente em branco ou incompleto. Use "Copiar link":\n' + atual.link);
+        }
+    }
+    async function copiarLinkAssinaturaChecklist() {
+        const atual = linkAssinaturaChecklistAtual();
+        if (!atual) { alert('Nenhum link de assinatura ativo neste checklist.'); return; }
+        try {
+            await navigator.clipboard.writeText(atual.link);
+            alert('Link de assinatura copiado:\n' + atual.link);
+        } catch (e) {
+            prompt('Copie o link de assinatura:', atual.link);
+        }
+    }
+    async function cancelarLinkAssinaturaChecklist() {
+        const atual = linkAssinaturaChecklistAtual();
+        if (!atual) return;
+        if (!confirm('Cancelar o link de assinatura? O cliente não conseguirá mais assinar por ele. O checklist continua finalizado e você pode enviar um novo link depois.')) return;
+        try {
+            const fs = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
+            await fs.updateDoc(fs.doc(window.firebaseDb, 'aprovacoes', atual.a.token), { status: 'cancelado' });
+        } catch (e) {
+            console.error('Erro ao cancelar link de assinatura:', e);
+            alert('Não foi possível cancelar o link na nuvem. Verifique a internet e tente novamente.');
+            return;
+        }
+        aplicarRespostaChecklistAssinatura(atual.orc.id, checklistAtualRef, atual.a.token, { status: 'cancelado' });
+    }
+    async function verificarAssinaturaChecklist() {
+        const atual = linkAssinaturaChecklistAtual();
+        if (!atual || !window.firebaseDb) return;
+        try {
+            const fs = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
+            const snap = await fs.getDoc(fs.doc(window.firebaseDb, 'aprovacoes', atual.a.token));
+            if (!snap.exists()) return;
+            const d = snap.data() || {};
+            if (d.status && d.status !== 'pendente') {
+                aplicarRespostaChecklistAssinatura(atual.orc.id, checklistAtualRef, atual.a.token, d);
+                const chk = obterChecklistAtual(obterOrcChecklist());
+                const st = statusAssinaturaChecklist(chk);
+                alert(st === 'aprovado' ? 'O cliente confirmou e assinou o checklist.'
+                    : st === 'recusado' ? 'O cliente discordou e assinou a discordância. Veja o motivo no Resumo do checklist.'
+                    : 'O link foi cancelado.');
+            } else {
+                alert('O cliente ainda não assinou. O link continua válido por até 24 horas do envio.');
+            }
+        } catch (e) {
+            console.error('Erro ao verificar assinatura do checklist:', e);
+            alert('Não foi possível verificar agora. Verifique a internet e tente novamente.');
+        }
+    }
+    // Aplica a resposta do cliente no espelho do checklist. So aplica se
+    // o token ainda for o envio atual e ele estiver pendente.
+    function aplicarRespostaChecklistAssinatura(orcamentoId, ref, token, d) {
+        if (!d || !d.status || d.status === 'pendente') return false;
+        const orc = lerHistorico().find(o => o.id == orcamentoId);
+        if (!orc) return false;
+        const chk = checklistPorRef(orc, ref);
+        if (!chk) return false;
+        const a = normalizarAssinaturaChecklist(chk.assinaturaCliente);
+        if (!a || a.token !== token || a.status !== 'pendente') return false;
+        const respondidoMs = d.respondidoEm && typeof d.respondidoEm.toMillis === 'function'
+            ? d.respondidoEm.toMillis() : (Number(d.respondidoEm) || null);
+        const status = String(d.status);
+        const campos = {
+            status: status,
+            respondidaEm: status === 'cancelado' ? null : respondidoMs,
+            motivo: status === 'recusado' && d.motivoRecusa ? String(d.motivoRecusa).slice(0, 500) : null,
+            assinatura: status === 'cancelado' ? null : assinaturaAprovacaoValida(d.assinatura),
+            assinanteNome: status === 'cancelado' ? null : nomeAssinanteAprovacao(d.assinanteNome)
+        };
+        const historico = a.historico.map(function(r) {
+            return r.token === token ? Object.assign({}, r, campos) : r;
+        });
+        chk.assinaturaCliente = Object.assign({}, a, campos, {
+            vistaEm: status === 'cancelado' ? Date.now() : null,
+            historico: historico
+        });
+        if (status === 'aprovado') {
+            chk.finalizado = true;
+            if (!chk.finalizadoEm) chk.finalizadoEm = respondidoMs || Date.now();
+        } else if (status === 'recusado') {
+            // Discordancia assinada destrava para correcao e reenvio.
+            chk.finalizado = false;
+            chk.finalizadoEm = null;
+        }
+        salvarOrcamentoChecklistAssinatura(orc);
+        const modal = document.getElementById('modalChecklist');
+        if (modal && modal.style.display === 'block'
+            && String(document.getElementById('chkSeletorOrcamento').value) === String(orc.id)
+            && String(checklistAtualRef) === String(ref)) {
+            const chkAtual = obterChecklistAtual(obterOrcChecklist()) || {};
+            avariasRegistradas = chkAtual.avarias ? JSON.parse(JSON.stringify(chkAtual.avarias))
+                : { frente: [], lado_direito: [], lado_esquerdo: [], traseira: [], cima: [] };
+            document.getElementById('chkFormKm').value = chkAtual.km || '';
+            document.getElementById('chkFormComb').value = chkAtual.combustivel || '';
+            document.getElementById('chkFormObs').value = chkAtual.observacoes || '';
+            redesenharPontosAvarias();
+            renderizarAbasChecklists();
+            aplicarTravaChecklist();
+            atualizarResumoChecklist();
+        }
+        sincronizarEscutaChecklistAssinatura();
+        return true;
+    }
+    window.aplicarRespostaChecklistAssinatura = aplicarRespostaChecklistAssinatura;
+    // Escuta em tempo real do link de assinatura pendente do orcamento
+    // aberto (cliente presente assina e o selo aparece na hora).
+    let escutaChecklistAssinatura = null;
+    let escutaChecklistGeracao = 0;
+    function pararEscutaChecklistAssinatura() {
+        escutaChecklistGeracao++;
+        if (escutaChecklistAssinatura) {
+            if (escutaChecklistAssinatura.timerExpiracao) clearTimeout(escutaChecklistAssinatura.timerExpiracao);
+            if (escutaChecklistAssinatura.unsub) { try { escutaChecklistAssinatura.unsub(); } catch (e) {} }
+            escutaChecklistAssinatura = null;
+        }
+    }
+    function alvoEscutaChecklistAssinatura(orc) {
+        if (!orc) return null;
+        const candidatos = [{ ref: 'principal', chk: orc.checklistVinculado }]
+            .concat((orc.checklistsComplementares || []).map(c => ({ ref: String(c.id), chk: c })));
+        for (let i = 0; i < candidatos.length; i++) {
+            const a = candidatos[i].chk && candidatos[i].chk.assinaturaCliente;
+            if (a && a.status === 'pendente' && a.token && statusAssinaturaChecklist(candidatos[i].chk) === 'pendente') {
+                return { ref: candidatos[i].ref, token: a.token, expiraEm: Number(a.expiraEm) || null };
+            }
+        }
+        return null;
+    }
+    async function sincronizarEscutaChecklistAssinatura() {
+        const idAtivo = document.getElementById('orcamentoIdAtivo').value;
+        const orc = idAtivo ? (lerHistorico().find(o => o.id == idAtivo) || null) : null;
+        const uid = window.usuarioFirebaseId;
+        const alvo = (orc && uid && window.firebaseDb) ? alvoEscutaChecklistAssinatura(orc) : null;
+        const chave = alvo ? [uid, orc.id, alvo.ref, alvo.token].join('|') : null;
+        if (escutaChecklistAssinatura && escutaChecklistAssinatura.chave === chave) return;
+        pararEscutaChecklistAssinatura();
+        if (!alvo) return;
+        const geracao = escutaChecklistGeracao;
+        const orcamentoId = orc.id;
+        const escuta = { chave: chave, unsub: null, timerExpiracao: null };
+        escutaChecklistAssinatura = escuta;
+        if (alvo.expiraEm && alvo.expiraEm > Date.now()) {
+            escuta.timerExpiracao = setTimeout(function() {
+                if (escutaChecklistAssinatura !== escuta) return;
+                pararEscutaChecklistAssinatura();
+                atualizarAssinaturaChecklistUI();
+                if (typeof atualizarBadgeAprovacoes === 'function') atualizarBadgeAprovacoes();
+            }, Math.min(alvo.expiraEm - Date.now() + 1000, 2147483647));
+        }
+        try {
+            const fs = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
+            if (geracao !== escutaChecklistGeracao || escutaChecklistAssinatura !== escuta) return;
+            escuta.unsub = fs.onSnapshot(fs.doc(window.firebaseDb, 'aprovacoes', alvo.token), function(snap) {
+                if (geracao !== escutaChecklistGeracao || escutaChecklistAssinatura !== escuta) return;
+                if (!snap.exists()) return;
+                const d = snap.data() || {};
+                if (d.status && d.status !== 'pendente') {
+                    aplicarRespostaChecklistAssinatura(orcamentoId, alvo.ref, alvo.token, d);
+                }
+            }, function(err) { console.error('Erro na escuta da assinatura do checklist:', err); });
+        } catch (e) {
+            console.error('Erro ao iniciar escuta da assinatura do checklist:', e);
+            if (escutaChecklistAssinatura === escuta) pararEscutaChecklistAssinatura();
+        }
+    }
+    // Abrir retorno da caixa de Aprovações: carrega o orçamento, abre o
+    // checklist certo (principal/complementar) no Resumo, com o selo.
+    function abrirRetornoChecklistAssinatura(id, ref) {
+        carregarOrcamento(isNaN(Number(id)) ? id : Number(id));
+        abrirChecklist();
+        const seletor = document.getElementById('chkSeletorOrcamento');
+        if (seletor && String(seletor.value) !== String(id)) {
+            seletor.value = String(id);
+            selecionarOrcamentoVinculado();
+        }
+        if (String(ref) !== 'principal') selecionarChecklist(isNaN(Number(ref)) ? ref : Number(ref));
+        mudarPassoChecklist(5);
+        atualizarResumoChecklist();
+    }
+    window.abrirRetornoChecklistAssinatura = abrirRetornoChecklistAssinatura;
+
     function criarChecklistComplementar() {
         const idOrc = document.getElementById('chkSeletorOrcamento').value;
         if (!idOrc) return;
@@ -8979,7 +9441,8 @@ body.sio-menu-aberto{overflow:hidden}
             combustivel: principal.combustivel || '',
             observacoes: '',
             finalizado: false,
-            finalizadoEm: null
+            finalizadoEm: null,
+            assinaturaCliente: null
         };
         orc.checklistsComplementares.push(novo);
         orc.atualizadoEm = Date.now();
@@ -9395,6 +9858,7 @@ body.sio-menu-aberto{overflow:hidden}
                 });
             });
 
+            let yFimConteudoChecklist = y + alturaCel + 8;
             // ---------- Fotos do veículo (somente no PDF, nunca salvas) ----------
             if (fotosVeiculoChecklist.length > 0) {
                 doc.addPage();
@@ -9418,6 +9882,52 @@ body.sio-menu-aberto{overflow:hidden}
                     if (iw / ih > ar) { iw = ih * ar; } else { ih = iw / ar; }
                     try { doc.addImage(foto.data, 'JPEG', xf + (largF - iw) / 2, yf + (altF - ih) / 2, iw, ih); } catch (e) {}
                 });
+                yFimConteudoChecklist = yf + altF + 8;
+            }
+
+            // ---------- Assinatura do cliente (confirmacao ou discordancia) ----------
+            const chkPdf = obterChecklistAtual(orc);
+            const assPdf = (chkPdf && chkPdf.assinaturaCliente && typeof chkPdf.assinaturaCliente === 'object')
+                ? chkPdf.assinaturaCliente : null;
+            if (assPdf && (assPdf.status === 'aprovado' || assPdf.status === 'recusado')
+                && assinaturaAprovacaoValida(assPdf.assinatura)) {
+                let yAss = yFimConteudoChecklist;
+                if (yAss > 238) { doc.addPage(); yAss = 20; }
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(10);
+                doc.setTextColor(50, 50, 50);
+                doc.text(assPdf.status === 'aprovado' ? "CONFIRMADO E ASSINADO PELO CLIENTE:" : "DISCORDÂNCIA ASSINADA PELO CLIENTE:", 14, yAss);
+                yAss += 5;
+                let largAss = 72, altAss = 24;
+                try {
+                    const props = doc.getImageProperties(assPdf.assinatura);
+                    if (props && props.width && props.height) {
+                        altAss = Math.min(30, largAss * props.height / props.width);
+                        largAss = altAss * props.width / props.height;
+                        if (largAss > 90) { largAss = 90; altAss = largAss * props.height / props.width; }
+                    }
+                } catch (e) {}
+                try { doc.addImage(assPdf.assinatura, 'PNG', 14, yAss, largAss, altAss); } catch (e) {}
+                yAss += altAss + 2;
+                doc.setDrawColor(120, 120, 120);
+                doc.setLineWidth(0.3);
+                doc.line(14, yAss, 104, yAss);
+                yAss += 5;
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(9);
+                doc.setTextColor(40, 40, 40);
+                const rotuloAss = (nomeAssinanteAprovacao(assPdf.assinanteNome) || 'Cliente')
+                    + (assPdf.respondidaEm ? ' — ' + dataHoraAprovacao(assPdf.respondidaEm) : '');
+                doc.text(rotuloAss, 14, yAss);
+                yAss += 4.6;
+                doc.text(assPdf.status === 'aprovado'
+                    ? 'Checklist confirmado e assinado pelo cliente pelo link, com data e hora registradas.'
+                    : 'Cliente discordou deste checklist e assinou a discordância pelo link, com data e hora registradas.', 14, yAss);
+                if (assPdf.status === 'recusado' && assPdf.motivo) {
+                    yAss += 4.6;
+                    const linhasMotivo = doc.splitTextToSize('Motivo da discordância: ' + assPdf.motivo, 182);
+                    doc.text(linhasMotivo, 14, yAss);
+                }
             }
 
             const nomeArq = `Checklist_${veiculoPlaca.replace(/[^A-Za-z0-9]+/g, '_')}.pdf`;
@@ -10852,7 +11362,7 @@ button.patio-cont.ativo span{font-weight:700}
 </script>
 <div id="modalAprovacoes" role="dialog" aria-modal="true" aria-label="Aprovações">
  <div class="patio-card">
-  <div class="patio-topo"><div><h2>Aprovações</h2><p>Retornos de aprovação que chegaram e ainda não foram abertos. Toque num retorno para ver no histórico quais peças foram aprovadas ou recusadas; depois de aberto, ele sai desta lista.</p></div><button type="button" class="patio-fechar" onclick="fecharAprovacoes()" aria-label="Fechar">&times;</button></div>
+  <div class="patio-topo"><div><h2>Aprovações</h2><p>Retornos que chegaram e ainda não foram abertos: aprovação de orçamento e assinatura de checklist. Toque num retorno para verificar; depois de aberto, ele sai desta lista.</p></div><button type="button" class="patio-fechar" onclick="fecharAprovacoes()" aria-label="Fechar">&times;</button></div>
   <div id="listaAprovacoes"></div>
  </div>
 </div>
@@ -10917,6 +11427,23 @@ button.patio-cont.ativo span{font-weight:700}
      itensTotal:itens2.length,itensAprovados:itens2.filter(function(i){return i&&i.aprovado;}).length,
      numero:numeroEnvio(o,r.token||null,r.enviadaEm||null)});
    });
+   var chks=[{ref:'principal',rotulo:'Checklist de entrada',chk:o.checklistVinculado}]
+    .concat((Array.isArray(o.checklistsComplementares)?o.checklistsComplementares:[]).map(function(c,i){
+     return {ref:String(c&&c.id),rotulo:'Checklist complementar '+(i+1),chk:c};
+    }));
+   chks.forEach(function(x){
+    var a=x.chk&&x.chk.assinaturaCliente;
+    if(!a||!a.status||a.status==='cancelado')return;
+    var st3=estadoEfetivo(a.status,a.expiraEm);
+    var hist3=Array.isArray(a.historico)?a.historico:[];
+    var idx3=hist3.findIndex(function(r){return r&&r.token&&r.token===a.token;});
+    lista.push({orc:o,complemento:false,indice:-1,tipoRetorno:'checklist',checklistRef:x.ref,checklistRotulo:x.rotulo,
+     estado:st3,token:a.token||null,enviadaEm:a.enviadaEm||null,expiraEm:a.expiraEm||null,
+     respondidaEm:a.respondidaEm||null,vistaEm:a.vistaEm||null,motivo:a.motivo||null,
+     assinadoPor:a.assinanteNome||null,valor:0,itensTotal:0,itensAprovados:0,
+     totalAvarias:(a.totalAvarias===null||a.totalAvarias===undefined)?null:Number(a.totalAvarias),
+     numero:idx3>=0?idx3+1:null});
+   });
   });
   return lista;
  }
@@ -10945,9 +11472,13 @@ button.patio-cont.ativo span{font-weight:700}
      var snap=await fs.getDoc(fs.doc(window.firebaseDb,'aprovacoes',e.token));
      if(snap.exists()){
       var d=snap.data()||{};
-      if(d.status&&d.status!=='pendente'&&typeof aplicarRespostaAprovacao==='function'){
-       aplicarRespostaAprovacao(e.orc.id,e.complemento,e.token,d);
-      }
+       if(d.status&&d.status!=='pendente'){
+        if(e.tipoRetorno==='checklist'&&typeof aplicarRespostaChecklistAssinatura==='function'){
+         aplicarRespostaChecklistAssinatura(e.orc.id,e.checklistRef,e.token,d);
+        }else if(typeof aplicarRespostaAprovacao==='function'){
+        aplicarRespostaAprovacao(e.orc.id,e.complemento,e.token,d);
+        }
+       }
      }
     }catch(err){console.error('Erro ao consultar aprovação aguardando:',err);}
    }
@@ -10958,11 +11489,16 @@ button.patio-cont.ativo span{font-weight:700}
   if(modal&&modal.style.display==='block')renderAprovacoes();
  }
  window.consultarAprovacoesAguardando=consultarAguardando;
- function marcarRetornoLido(id,complemento,indice){
+ function marcarRetornoLido(id,complemento,indice,checklistRef){
   var hist=lerHistorico(),agora=Date.now(),mudou=false;
   hist.forEach(function(o){
    if(!o||o.id!=id)return;
-   if(!complemento){o.aprovacaoVistaEm=agora;mudou=true;}
+   if(checklistRef!==undefined&&checklistRef!==null){
+    var chk=String(checklistRef)==='principal'?o.checklistVinculado
+     :(Array.isArray(o.checklistsComplementares)?o.checklistsComplementares:[]).find(function(c){return String(c&&c.id)===String(checklistRef);});
+    if(chk&&chk.assinaturaCliente){chk.assinaturaCliente.vistaEm=agora;mudou=true;}
+   }
+   else if(!complemento){o.aprovacaoVistaEm=agora;mudou=true;}
    else if(Array.isArray(o.aprovacaoComplementos)&&o.aprovacaoComplementos[indice]){
     o.aprovacaoComplementos[indice].vistaEm=agora;mudou=true;
    }
@@ -10982,6 +11518,21 @@ button.patio-cont.ativo span{font-weight:700}
  }
  function htmlCard(e){
   var o=e.orc;
+  if(e.tipoRetorno==='checklist'){
+   var confirmado=e.estado==='aprovado';
+   var detalheChk=(confirmado?'Confirmado e assinado':'Discordância assinada')
+    +(e.totalAvarias!==null&&e.totalAvarias!==undefined?' · '+e.totalAvarias+' avaria(s) registrada(s)':'')
+    +(e.motivo?' · Motivo: '+escapeHtml(e.motivo):'')
+    +(e.assinadoPor?' · assinado por '+escapeHtml(e.assinadoPor):'')
+    +(e.respondidaEm?' · chegou em '+dh(e.respondidaEm):'');
+   return '<div class="patio-item '+CLASSE[e.estado]+' aprovacoes-card" onclick="aprovacoesAbrirRetornoChecklist(\''+o.id+'\',\''+e.checklistRef+'\')" role="button" tabindex="0">'
+    +'<div class="patio-linha"><span class="patio-veiculo">'+escapeHtml((o.veiculo||'Veículo')+(o.placa?' · '+o.placa:''))+'</span><span class="patio-status '+CLASSE[e.estado]+'">'+(confirmado?'Confirmado':'Discordou')+'</span></div>'
+    +'<div class="patio-dados">'+escapeHtml(o.cliente||'Cliente')+(o.numOrcamento?' · Nº '+escapeHtml(o.numOrcamento):'')
+    +(e.numero?' · Envio '+e.numero:'')+' · '+escapeHtml(e.checklistRotulo||'Checklist')+'</div>'
+    +'<div class="patio-dados">'+detalheChk+'</div>'
+    +'<div class="patio-dados">Toque para abrir o checklist</div>'
+    +'</div>';
+  }
   var detalhe=(e.estado==='aprovado'
     ? 'Autorizado '+fmt(e.valor)+(e.itensTotal?' · '+e.itensAprovados+' de '+e.itensTotal+' itens':'')
     : 'Valor recusado '+fmt(e.valor)+(e.motivo?' · Motivo: '+escapeHtml(e.motivo):''))
@@ -10999,7 +11550,7 @@ button.patio-cont.ativo span{font-weight:700}
   var retornos=retornosNaoLidos();
   document.getElementById('listaAprovacoes').innerHTML=retornos.length
    ? retornos.map(htmlCard).join('')
-   : '<div class="patio-vazio">Nenhum retorno novo.<br>Quando o cliente responder a um link de aprovação — aprovando ou recusando — o retorno aparece aqui para você verificar. Depois de aberto, ele sai desta lista e o registro completo fica no histórico de aprovações do orçamento.</div>';
+   : '<div class="patio-vazio">Nenhum retorno novo.<br>Quando o cliente responder a um link — aprovação de orçamento ou assinatura de checklist — o retorno aparece aqui para você verificar. Depois de aberto, ele sai desta lista e o registro completo fica no histórico do orçamento/checklist.</div>';
   atualizarBadgeAprovacoes();
  }
  window.abrirAprovacoes=function(){
@@ -11008,6 +11559,12 @@ button.patio-cont.ativo span{font-weight:700}
   consultarAguardando();
  };
  window.fecharAprovacoes=function(){document.getElementById('modalAprovacoes').style.display='none';};
+ window.aprovacoesAbrirRetornoChecklist=function(id,checklistRef){
+  marcarRetornoLido(id,false,-1,checklistRef);
+  fecharAprovacoes();
+  if(typeof abrirRetornoChecklistAssinatura==='function')abrirRetornoChecklistAssinatura(id,checklistRef);
+  atualizarBadgeAprovacoes();
+ };
  window.aprovacoesAbrirRetorno=function(id,complemento,indice,numero){
   marcarRetornoLido(id,complemento,indice);
   fecharAprovacoes();
