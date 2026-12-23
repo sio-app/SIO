@@ -5580,7 +5580,7 @@ body.sio-menu-aberto{overflow:hidden}
             patioAtualizadoEm: patioAtualizadoEm,
             patioPrazoSaida: (existente && existente.patioPrazoSaida) ? String(existente.patioPrazoSaida) : null,
             patioPeca: (existente && existente.patioPeca && typeof existente.patioPeca === 'object')
-                ? { descricao: String(existente.patioPeca.descricao || ''), previsao: existente.patioPeca.previsao ? String(existente.patioPeca.previsao) : null, desde: existente.patioPeca.desde ? Number(existente.patioPeca.desde) : null }
+                ? { pecas: Array.isArray(existente.patioPeca.pecas) ? existente.patioPeca.pecas.filter(x => x && String(x.descricao || '').trim()).map(x => ({ descricao: String(x.descricao).trim(), chegou: !!x.chegou })) : (existente.patioPeca.descricao ? [{ descricao: String(existente.patioPeca.descricao), chegou: false }] : []), previsao: existente.patioPeca.previsao ? String(existente.patioPeca.previsao) : null, desde: existente.patioPeca.desde ? Number(existente.patioPeca.desde) : null }
                 : null,
             pagamento: pagamentoExistente,
             pagamentos: pagamentosExistentes,
@@ -10867,6 +10867,15 @@ button.patio-cont.ativo span{font-weight:700}
 .patio-peca-form{margin-top:10px;border:1px solid #e9d5ff;background:#fff;border-radius:12px;padding:12px}
 .patio-peca-form label{display:block;font-size:12px;font-weight:700;color:#7e22ce;margin-top:8px}
 .patio-peca-form input{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;font-family:inherit;box-sizing:border-box;background:#fff;margin-top:4px}
+.patio-peca-lista{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.patio-peca-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#faf5ff;border:1px solid #e9d5ff;border-radius:10px;padding:10px 12px;font-size:14px;font-family:inherit;color:#334155;cursor:pointer}
+.patio-peca-item .caixa{flex:0 0 auto;width:24px;height:24px;border-radius:7px;border:2px solid #a855f7;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;color:#fff;background:#fff}
+.patio-peca-item.chegou{background:#f0fdf4;border-color:#bbf7d0}
+.patio-peca-item.chegou .caixa{background:#22C55E;border-color:#22C55E}
+.patio-peca-item.chegou .nome{text-decoration:line-through;color:#64748b}
+.patio-peca-item .estado{margin-left:auto;font-size:12px;font-weight:700;color:#7e22ce;white-space:nowrap}
+.patio-peca-item.chegou .estado{color:#15803d}
+.patio-peca-progresso{margin-top:8px;font-size:13px;font-weight:700;color:#7e22ce}
 .patio-prazo{margin-top:8px;font-size:13px;color:#64748b}
 .patio-prazo-selo{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.04em;border-radius:999px;padding:4px 10px;margin-right:8px}
 .patio-prazo-selo.atrasado{background:#fee2e2;color:#b91c1c}
@@ -11191,7 +11200,7 @@ button.patio-cont.ativo span{font-weight:700}
   orc.patioForaDoPatio=orc.patioStatus?false:!!orc.patioForaDoPatio;
   orc.patioPrazoSaida=orc.patioPrazoSaida?String(orc.patioPrazoSaida):null;
   orc.patioPeca=(orc.patioPeca&&typeof orc.patioPeca==='object')
-   ? {descricao:String(orc.patioPeca.descricao||''),previsao:orc.patioPeca.previsao?String(orc.patioPeca.previsao):null,desde:orc.patioPeca.desde?Number(orc.patioPeca.desde):null}
+   ? {pecas:Array.isArray(orc.patioPeca.pecas)?orc.patioPeca.pecas.filter(function(x){return x&&String(x.descricao||'').trim();}).map(function(x){return {descricao:String(x.descricao).trim(),chegou:!!x.chegou};}):(orc.patioPeca.descricao?[{descricao:String(orc.patioPeca.descricao),chegou:false}]:[]),previsao:orc.patioPeca.previsao?String(orc.patioPeca.previsao):null,desde:orc.patioPeca.desde?Number(orc.patioPeca.desde):null}
    : null;
   orc.retrabalhos=retrabalhosDe(orc);
   orc.patioResponsaveis=responsaveisDe(orc);
@@ -11344,41 +11353,102 @@ button.patio-cont.ativo span{font-weight:700}
   if(partes.length!==3)return String(iso);
   return partes[2]+'/'+partes[1]+'/'+partes[0];
  }
+ function pecasTrocaDe(o){
+  var itens=Array.isArray(o.itens)?o.itens:[];
+  var vistos={},lista=[];
+  itens.forEach(function(item){
+   if(item&&item.troca&&String(item.descricao||'').trim()){
+    var nome=String(item.descricao).trim();
+    if(!vistos[nome]){vistos[nome]=true;lista.push(nome);}
+   }
+  });
+  return lista;
+ }
+ function pecasAguardadasDe(o){
+  var peca=(o.patioPeca&&typeof o.patioPeca==='object')?o.patioPeca:null;
+  if(peca&&Array.isArray(peca.pecas)&&peca.pecas.length){
+   return peca.pecas.filter(function(x){return x&&String(x.descricao||'').trim();})
+    .map(function(x){return {descricao:String(x.descricao).trim(),chegou:!!x.chegou};});
+  }
+  if(peca&&peca.descricao)return [{descricao:String(peca.descricao),chegou:false}];
+  return [];
+ }
  function htmlPeca(o,idx){
   var peca=(o.patioPeca&&typeof o.patioPeca==='object')?o.patioPeca:null;
   var html='';
   if(o.patioStatus==='aguardando_peca'){
-   html+='<div class="patio-peca-info"><b>Peça aguardada:</b> '+escapeHtml(peca&&peca.descricao?peca.descricao:'(não informada)')
-    +(peca&&peca.previsao?'<br><b>Previsão de chegada:</b> '+escapeHtml(fmtDataPeca(peca.previsao)):'<br>Sem previsão de chegada informada.')
+   var pecas=pecasAguardadasDe(o);
+   var chegaram=pecas.filter(function(x){return x.chegou;}).length;
+   html+='<div class="patio-peca-info"><b>Peças aguardadas</b> — toque na peça quando ela chegar. Marcou errado? Toque de novo para desmarcar.'
+    +(peca&&peca.previsao?'<br><b>Previsão de chegada:</b> '+escapeHtml(fmtDataPeca(peca.previsao)):'')
+    +'<div class="patio-peca-lista">'
+    +pecas.map(function(x,i){
+      return '<button type="button" class="patio-peca-item'+(x.chegou?' chegou':'')+'" onclick="patioAlternarPecaChegou('+idx+','+i+')" aria-pressed="'+x.chegou+'">'
+       +'<span class="caixa">'+(x.chegou?'✓':'')+'</span><span class="nome">'+escapeHtml(x.descricao)+'</span>'
+       +'<span class="estado">'+(x.chegou?'Chegou':'Aguardando')+'</span></button>';
+     }).join('')
+    +'</div>'
+    +(pecas.length?'<div class="patio-peca-progresso">'+chegaram+' de '+pecas.length+(pecas.length===1?' peça chegou':' peças chegaram')+'</div>':'')
     +'</div>';
   }
   if(window._patioPecaAberto===idx){
-   html+='<div class="patio-peca-form"><b style="color:#7e22ce">Aguardando peça</b>'
-    +'<label>Qual peça está aguardando?</label>'
-    +'<input type="text" id="patioPecaDesc-'+idx+'" value="'+escapeHtml(peca?peca.descricao||'':'')+'" placeholder="Ex.: amortecedor dianteiro">'
+   var doOrcamento=pecasTrocaDe(o);
+   html+='<div class="patio-peca-form"><b style="color:#7e22ce">Aguardando peça</b>';
+   if(doOrcamento.length){
+    html+='<label>Peças de troca do orçamento — desmarque a que já tem na oficina</label>'
+     +'<div class="patio-peca-lista">'
+     +doOrcamento.map(function(nome,i){
+       return '<label class="patio-peca-item"><input type="checkbox" class="patioPecaSel-'+idx+'" value="'+escapeHtml(nome)+'" checked style="width:22px;height:22px;accent-color:#7e22ce">'
+        +'<span class="nome">'+escapeHtml(nome)+'</span></label>';
+      }).join('')
+     +'</div>';
+   }else{
+    html+='<label>Nenhuma peça de troca no orçamento. Qual peça está aguardando?</label>'
+     +'<input type="text" id="patioPecaDesc-'+idx+'" placeholder="Ex.: amortecedor dianteiro">';
+   }
+   html+='<label>Outra peça (opcional)</label>'
+    +'<input type="text" id="patioPecaExtra-'+idx+'" placeholder="Peça fora do orçamento">'
     +'<label>Previsão de chegada (opcional)</label>'
     +'<input type="date" id="patioPecaPrev-'+idx+'" value="'+escapeHtml(peca&&peca.previsao?peca.previsao:'')+'">'
-    +'<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-primary" onclick="patioConfirmarPeca('+idx+')">Salvar e aguardar peça</button>'
+    +'<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-primary" onclick="patioConfirmarPeca('+idx+')">Salvar e aguardar peças</button>'
     +'<button type="button" class="sio-btn sio-btn-soft" onclick="patioFecharPeca()">Cancelar</button></div></div>';
   }
   return html;
  }
  window.patioAbrirPeca=function(idx){
-  window._patioRespAberto=null;window._patioRespRetAberto=null;
+  window._patioRespAberto=null;window._patioRespRetAberto=null;window._patioPrazoAberto=null;
   window._patioPecaAberto=(window._patioPecaAberto===idx)?null:idx;
   abrirPatio();
  };
  window.patioFecharPeca=function(){window._patioPecaAberto=null;abrirPatio();};
  window.patioConfirmarPeca=function(idx){
   var o=pegar(idx);if(!o)return;
+  var selecionadas=Array.from(document.querySelectorAll('.patioPecaSel-'+idx+':checked')).map(function(c){return c.value;});
   var campoDesc=document.getElementById('patioPecaDesc-'+idx);
+  if(campoDesc&&String(campoDesc.value||'').trim())selecionadas.push(String(campoDesc.value).trim());
+  var campoExtra=document.getElementById('patioPecaExtra-'+idx);
+  if(campoExtra&&String(campoExtra.value||'').trim())selecionadas.push(String(campoExtra.value).trim());
+  if(!selecionadas.length){alert('Marque pelo menos uma peça aguardada.');return;}
   var campoPrev=document.getElementById('patioPecaPrev-'+idx);
-  var desc=campoDesc?String(campoDesc.value||'').trim():'';
-  if(!desc){alert('Informe qual peça está aguardando.');if(campoDesc)campoDesc.focus();return;}
-  o.patioPeca={descricao:desc,previsao:(campoPrev&&campoPrev.value)?String(campoPrev.value):null,desde:Date.now()};
+  o.patioPeca={
+   pecas:selecionadas.map(function(nome){return {descricao:nome,chegou:false};}),
+   previsao:(campoPrev&&campoPrev.value)?String(campoPrev.value):null,
+   desde:Date.now()
+  };
   o.patioStatus='aguardando_peca';
   o.patioAtualizadoEm=Date.now();
   window._patioPecaAberto=null;
+  salvar(o);abrirPatio();
+ };
+ // Toque na peça: chegou <-> não chegou (dá baixa e desfaz se marcou errado).
+ window.patioAlternarPecaChegou=function(idx,i){
+  var o=pegar(idx);if(!o)return;
+  var pecas=pecasAguardadasDe(o);
+  if(!pecas[i])return;
+  pecas[i].chegou=!pecas[i].chegou;
+  var peca=(o.patioPeca&&typeof o.patioPeca==='object')?o.patioPeca:{};
+  o.patioPeca={pecas:pecas,previsao:peca.previsao||null,desde:peca.desde||Date.now()};
+  o.patioAtualizadoEm=Date.now();
   salvar(o);abrirPatio();
  };
  function htmlPrazo(o,idx){
@@ -11472,7 +11542,13 @@ button.patio-cont.ativo span{font-weight:700}
      +htmlPrazo(o,idx)
      +'<div class="patio-acoes">';
     if(st!=='aguardando')html+='<button type="button" class="sio-btn patio-voltar" onclick="patioVoltar('+idx+')">↩ Voltar</button>';
-    html+='<button type="button" class="sio-btn sio-btn-primary" onclick="patioAvancar('+idx+')">'+AVANCAR[st]+'</button></div>';
+    var rotuloAvancar=AVANCAR[st];
+    if(st==='aguardando_peca'){
+     var pecasCard=pecasAguardadasDe(o);
+     var faltamPecas=pecasCard.filter(function(x){return !x.chegou;}).length;
+     rotuloAvancar=faltamPecas>0?('Faltam '+faltamPecas+(faltamPecas===1?' peça':' peças')):'✔ Todas chegaram → Em serviço';
+    }
+    html+='<button type="button" class="sio-btn sio-btn-primary" onclick="patioAvancar('+idx+')">'+rotuloAvancar+'</button></div>';
     if((st==='aguardando'||st==='em_servico')&&window._patioPecaAberto!==idx)html+='<button type="button" class="patio-peca-btn" onclick="patioAbrirPeca('+idx+')">⏳ Aguardando peça</button>';
     if(window._patioPrazoAberto!==idx)html+='<button type="button" class="patio-prazo-btn" onclick="patioAbrirPrazo('+idx+')">📅 '+(prazoDe(o)?'Reagendar prazo':'Definir prazo')+'</button>';
     html+='<div class="patio-whats-row">';
@@ -11501,6 +11577,13 @@ button.patio-cont.ativo span{font-weight:700}
  window.patioAvancar=function(idx){
   var o=pegar(idx);if(!o)return;
   var novo=PROXIMO[o.patioStatus];if(!novo)return;
+  if(o.patioStatus==='aguardando_peca'){
+   var faltando=pecasAguardadasDe(o).filter(function(x){return !x.chegou;});
+   if(faltando.length){
+    alert('Ainda faltam '+faltando.length+(faltando.length===1?' peça':' peças')+':\n'+faltando.map(function(x){return '• '+x.descricao;}).join('\n')+'\n\nToque na peça quando ela chegar para dar baixa.');
+    return;
+   }
+  }
   if(novo==='entregue'){
    var saldo=saldoDe(o);
    if(saldo>0.005){
