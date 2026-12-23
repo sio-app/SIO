@@ -2465,6 +2465,9 @@ body.sio-menu-aberto{overflow:hidden}
             <div class="actions-bar" style="margin-top: 8px;">
                 <button type="button" id="btnCotarWhatsApp" class="btn btn-add-item btn-voz" onclick="abrirCotacaoWhatsApp()" style="width: 100%;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.2-5.2A8.5 8.5 0 1 1 21 11.5z"/></svg>Cotar peças no WhatsApp</button>
             </div>
+            <div class="actions-bar" style="margin-top: 8px;">
+                <button type="button" id="btnChecklistTecnico" class="btn btn-add-item btn-voz" onclick="abrirChecklistTecnico()" style="width: 100%;">✓ Checklist técnico (revisão)</button>
+            </div>
         </fieldset>
 
         <fieldset>
@@ -2790,6 +2793,19 @@ body.sio-menu-aberto{overflow:hidden}
             </div>
             <button type="button" id="btnColabSalvar" class="sio-btn sio-btn-soft" onclick="salvarColaborador()">Adicionar colaborador</button>
             <button type="button" id="btnColabCancelar" class="sio-btn" style="display: none; margin-top: 10px;" onclick="cancelarEdicaoColaborador()">Cancelar edição</button>
+        </div>
+
+        <div class="sio-card">
+            <div class="sio-card-title">Dias fechados da oficina</div>
+            <p style="margin: 0 0 10px 0; font-size: 13px; color: #64748b;">Feriados nacionais já entram automáticos no cálculo de prazo e atraso do Pátio (incluindo Carnaval, Sexta-feira Santa e Corpus Christi). Marque aqui os dias em que a sua oficina fecha além disso: véspera de Natal, feriado da cidade, recesso.</p>
+            <div id="listaDiasFechados"></div>
+            <div class="form-row" style="margin-top: 10px;">
+                <div class="form-group half">
+                    <label for="cfgDiaFechado">Dia fechado:</label>
+                    <input type="date" id="cfgDiaFechado">
+                </div>
+            </div>
+            <button type="button" class="sio-btn sio-btn-soft" onclick="adicionarDiaFechado()">Adicionar dia fechado</button>
         </div>
 
         <div class="sio-card">
@@ -3399,6 +3415,7 @@ body.sio-menu-aberto{overflow:hidden}
         atualizarCartaoSenhaFat();
         cancelarEdicaoColaborador();
         renderizarColaboradores();
+        renderizarDiasFechados();
         document.getElementById('modalConfigOficina').style.display = 'block';
     }
 
@@ -3480,6 +3497,54 @@ body.sio-menu-aberto{overflow:hidden}
         if (btn) btn.innerText = 'Adicionar colaborador';
         const btnCancelar = document.getElementById('btnColabCancelar');
         if (btnCancelar) btnCancelar.style.display = 'none';
+    }
+
+    // Dias fechados da oficina: config.diasFechados (lista de AAAA-MM-DD),
+    // sincroniza junto da configuração. O Pátio desconta esses dias do atraso.
+    function normalizarDiasFechados(lista) {
+        if (!Array.isArray(lista)) return [];
+        return [...new Set(lista.map(d => String(d || '')).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
+    }
+
+    function obterDiasFechados() {
+        return normalizarDiasFechados(obterConfig().diasFechados);
+    }
+    window.obterDiasFechadosSio = obterDiasFechados;
+
+    function persistirDiasFechados(lista) {
+        const cfg = Object.assign({}, obterConfig(), { diasFechados: normalizarDiasFechados(lista) });
+        localStorage.setItem(chaveLS('config_oficina_sistema'), JSON.stringify(cfg));
+        salvarConfigNaNuvem(cfg);
+        renderizarDiasFechados();
+    }
+
+    function renderizarDiasFechados() {
+        const el = document.getElementById('listaDiasFechados');
+        if (!el) return;
+        const lista = obterDiasFechados();
+        if (!lista.length) {
+            el.innerHTML = '<p style="margin:0;font-size:13px;color:#64748b;">Nenhum dia fechado marcado. Só os feriados nacionais automáticos.</p>';
+            return;
+        }
+        el.innerHTML = lista.map(d =>
+            '<div class="colab-linha"><span><b>' + escapeHtml(d.split('-').reverse().join('/')) + '</b></span>'
+            + '<span class="colab-acoes"><button type="button" class="colab-excluir" onclick="excluirDiaFechado(\'' + d + '\')">Excluir</button></span></div>'
+        ).join('');
+    }
+
+    function adicionarDiaFechado() {
+        const campo = document.getElementById('cfgDiaFechado');
+        const data = campo ? String(campo.value || '') : '';
+        if (!data) { alert('Escolha a data do dia fechado.'); return; }
+        const lista = obterDiasFechados();
+        if (lista.indexOf(data) >= 0) { alert('Esse dia já está marcado como fechado.'); return; }
+        lista.push(data);
+        persistirDiasFechados(lista);
+        if (campo) campo.value = '';
+    }
+
+    function excluirDiaFechado(data) {
+        persistirDiasFechados(obterDiasFechados().filter(d => d !== data));
     }
 
     function excluirColaborador(id) {
@@ -3639,6 +3704,7 @@ body.sio-menu-aberto{overflow:hidden}
             novaCfg.senhaFatHash = cfgSenha.senhaFatHash || '';
             novaCfg.senhaFatSalt = cfgSenha.senhaFatSalt || '';
             novaCfg.colaboradores = normalizarColaboradores(cfgSenha.colaboradores);
+            novaCfg.diasFechados = normalizarDiasFechados(cfgSenha.diasFechados);
             localStorage.setItem(chaveLS('config_oficina_sistema'), JSON.stringify(novaCfg));
             carregarConfigOficinaNaTela();
             fecharConfigOficina();
@@ -3792,11 +3858,11 @@ body.sio-menu-aberto{overflow:hidden}
             const idAtivo = document.getElementById('orcamentoIdAtivo').value;
             const registro = idAtivo ? lerHistorico().find(o => o.id == idAtivo) : null;
             const st = registro ? registro.patioStatus : null;
-            const rotulos = { aguardando: 'Status: Aguardando no pátio', em_servico: 'Status: Em serviço', pronto: 'Status: Pronto para retirada', entregue: 'Status: Entregue' };
+            const rotulos = { aguardando: 'Status: Aguardando no pátio', aguardando_peca: 'Status: Aguardando peça', em_servico: 'Status: Em serviço', pronto: 'Status: Pronto para retirada', entregue: 'Status: Entregue' };
             if (st && rotulos[st]) {
                 lbl.innerText = rotulos[st];
-                lbl.style.color = st === 'pronto' || st === 'entregue' ? "#15803d" : (st === 'em_servico' ? COR_PRINCIPAL : "#b45309");
-                lbl.style.background = st === 'pronto' || st === 'entregue' ? "#dcfce7" : (st === 'em_servico' ? "#dbeafe" : "#fef3c7");
+                lbl.style.color = st === 'pronto' || st === 'entregue' ? "#15803d" : (st === 'em_servico' ? COR_PRINCIPAL : (st === 'aguardando_peca' ? "#7e22ce" : "#b45309"));
+                lbl.style.background = st === 'pronto' || st === 'entregue' ? "#dcfce7" : (st === 'em_servico' ? "#dbeafe" : (st === 'aguardando_peca' ? "#f3e8ff" : "#fef3c7"));
             } else if (registro && Array.isArray(registro.retrabalhos) && registro.retrabalhos.some(r => r && !r.encerradoEm)) {
                 lbl.innerText = "Status: RETRABALHO — fora do pátio";
                 lbl.style.color = "#b91c1c";
@@ -5494,6 +5560,17 @@ body.sio-menu-aberto{overflow:hidden}
             checklistVinculado: checklistAntigo,
             checklistsComplementares: existente && Array.isArray(existente.checklistsComplementares) ? existente.checklistsComplementares : [],
             oleoAviso: (existente && existente.oleoAviso) ? existente.oleoAviso : null,
+            checklistTecnico: (function() {
+                const fonte = (existente && existente.checklistTecnico && typeof existente.checklistTecnico === 'object')
+                    ? existente.checklistTecnico
+                    : (window._checklistTecnicoPendente && typeof window._checklistTecnicoPendente === 'object' ? window._checklistTecnicoPendente : null);
+                if (!fonte) return null;
+                return { data: fonte.data ? Number(fonte.data) : null,
+                    itens: Array.isArray(fonte.itens)
+                        ? fonte.itens.filter(i => i && typeof i === 'object' && String(i.nome || '').trim())
+                            .map(i => ({ nome: String(i.nome).trim(), estado: ['bom','reparo','substituir'].includes(i.estado) ? i.estado : null }))
+                        : [] };
+            })(),
             patioStatus: patioStatus,
             patioForaDoPatio: patioForaDoPatio,
             patioResponsavel: (existente && existente.patioResponsavel) ? String(existente.patioResponsavel) : '',
@@ -5501,6 +5578,10 @@ body.sio-menu-aberto{overflow:hidden}
                 ? existente.patioResponsaveis.filter(r => r && typeof r === 'object' && String(r.nome || '').trim()).map(r => ({ nome: String(r.nome).trim(), funcao: String(r.funcao || '').trim() }))
                 : [],
             patioAtualizadoEm: patioAtualizadoEm,
+            patioPrazoSaida: (existente && existente.patioPrazoSaida) ? String(existente.patioPrazoSaida) : null,
+            patioPeca: (existente && existente.patioPeca && typeof existente.patioPeca === 'object')
+                ? { descricao: String(existente.patioPeca.descricao || ''), previsao: existente.patioPeca.previsao ? String(existente.patioPeca.previsao) : null, desde: existente.patioPeca.desde ? Number(existente.patioPeca.desde) : null }
+                : null,
             pagamento: pagamentoExistente,
             pagamentos: pagamentosExistentes,
             aprovacaoStatus: (existente && existente.aprovacaoStatus) ? String(existente.aprovacaoStatus) : null,
@@ -7029,6 +7110,7 @@ body.sio-menu-aberto{overflow:hidden}
     // Recebe a lista atualizada do Firebase
     window.atualizarAgendaSio = function(lista, erro) {
         agendaLista = Array.isArray(lista) ? lista : [];
+        window.agendaListaSio = agendaLista;
         agendaErro = !!erro;
         const modal = document.getElementById('modalAgendaVeiculos');
         if (modal && modal.style.display === 'block') renderizarAgenda();
@@ -10631,6 +10713,75 @@ body.sio-menu-aberto{overflow:hidden}
  function dataRegistro(o){var v=o.dataOS||o.data||'';var m=String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);return m?new Date(+m[1],+m[2]-1,+m[3]):null;}
  function addMeses(d,n){var x=new Date(d.getFullYear(),d.getMonth()+n,d.getDate());if(x.getDate()!==d.getDate())x.setDate(0);return x;}
  function fmt(d){return d?d.toLocaleDateString('pt-BR'):'';}
+ function hojeIso(){
+  var d=new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+ }
+ function isoParaData(iso){
+  var p=String(iso).split('-');
+  return new Date(Number(p[0]),Number(p[1])-1,Number(p[2]));
+ }
+ // Feriados nacionais (fixos + móveis pela Páscoa). Carnaval e Corpus
+ // Christi são ponto facultativo, mas oficina costuma fechar: entram.
+ var _feriadosCache={};
+ function feriadosNacionais(ano){
+  if(_feriadosCache[ano])return _feriadosCache[ano];
+  var fixos=['01-01','04-21','05-01','09-07','10-12','11-02','11-15','11-20','12-25'];
+  var set={};
+  fixos.forEach(function(md){set[ano+'-'+md]=true;});
+  // Páscoa (algoritmo de Meeus/Jones/Butcher)
+  var a=ano%19,b=Math.floor(ano/100),c=ano%100,d=Math.floor(b/4),e=b%4,
+      f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,
+      i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),
+      mes=Math.floor((h+l-7*m+114)/31),dia=((h+l-7*m+114)%31)+1;
+  var pascoa=new Date(ano,mes-1,dia);
+  function desloca(dias){
+   var dt=new Date(pascoa);dt.setDate(dt.getDate()+dias);
+   return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+  }
+  set[desloca(-48)]=true; // segunda de Carnaval
+  set[desloca(-47)]=true; // terça de Carnaval
+  set[desloca(-2)]=true;  // Sexta-feira Santa
+  set[desloca(60)]=true;  // Corpus Christi
+  _feriadosCache[ano]=set;
+  return set;
+ }
+ function ehDiaUtil(data){
+  var dia=data.getDay();
+  if(dia<1||dia>5)return false;
+  var iso=data.getFullYear()+'-'+String(data.getMonth()+1).padStart(2,'0')+'-'+String(data.getDate()).padStart(2,'0');
+  if(feriadosNacionais(data.getFullYear())[iso])return false;
+  var fechados=(window.obterDiasFechadosSio?window.obterDiasFechadosSio():[]);
+  return fechados.indexOf(iso)<0;
+ }
+ // Dias úteis de 'de' (exclusive) até 'ate' (inclusive): seg-sex, sem
+ // feriado nacional e sem dia fechado da oficina.
+ // Prazo sexta, segunda = 1 dia útil atrasado; Natal no meio não conta.
+ function diasUteisEntre(de,ate){
+  if(!de||!ate||ate<=de)return 0;
+  var d=isoParaData(de), fim=isoParaData(ate), n=0;
+  while(d<fim){
+   d.setDate(d.getDate()+1);
+   if(ehDiaUtil(d))n++;
+  }
+  return n;
+ }
+ function agendamentoDe(o){
+  var lista=window.agendaListaSio||[];
+  return lista.find(function(a){
+   return a&&a.tipo==='orcamento'&&((a.orcamentoId&&String(a.orcamentoId)===String(o.id))||(a.numOrcamento&&o.numOrcamento&&String(a.numOrcamento)===String(o.numOrcamento)));
+  })||null;
+ }
+ function prazoDe(o){
+  var ag=agendamentoDe(o);
+  if(ag&&ag.dataSaida)return String(ag.dataSaida);
+  return o.patioPrazoSaida?String(o.patioPrazoSaida):null;
+ }
+ function atrasoUteisDe(o){
+  var prazo=prazoDe(o);
+  if(!prazo)return 0;
+  return diasUteisEntre(prazo,hojeIso());
+ }
  function registros(){
   if(typeof lerHistorico!=='function')return [];
   var lista=lerHistorico().filter(function(o){return o&&o.tipoDocumento==='ORDEM DE SERVIÇO'&&(o.itens||[]).some(function(i){return ehOleoMotor(i&&i.descricao);});}).map(function(o){return {o:o,data:dataRegistro(o)};}).filter(function(x){return x.data;}).sort(function(a,b){return a.data-b.data;});
@@ -10712,19 +10863,20 @@ body.sio-menu-aberto{overflow:hidden}
 .patio-contadores{display:flex;gap:2px;margin-top:16px;background:#f1f5f9;border-radius:14px;padding:4px}
 .patio-cont{flex:1;display:flex;flex-direction:row-reverse;justify-content:center;align-items:center;gap:5px;border-radius:10px;padding:9px 2px;text-align:center;background:transparent;color:#64748b;white-space:nowrap}
 .patio-cont b{font-size:12px;line-height:1.1}.patio-cont span{font-size:12px;font-weight:500}
-.patio-cont.aguardando,.patio-cont.em_servico{flex:1.3}.patio-cont.todos,.patio-cont.pronto{flex:.85}
+.patio-cont.aguardando,.patio-cont.em_servico{flex:1.15}.patio-cont.aguardando_peca{flex:1}.patio-cont.todos,.patio-cont.pronto{flex:.85}
 button.patio-cont{border:0;font-family:inherit;cursor:pointer;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 button.patio-cont.ativo{background:#fff;color:#0f172a;box-shadow:0 1px 4px rgba(15,23,42,.14)}
 button.patio-cont.ativo span{font-weight:700}
 .patio-tirar{display:block;margin:4px 0 0 auto;background:transparent;border:0;color:#b91c1c;border-radius:8px;padding:8px 4px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer}
 .patio-item{border:1px solid #e2e8f0;background:#fff;border-radius:16px;padding:16px 16px 12px 20px;margin-top:12px;box-sizing:border-box;box-shadow:inset 4px 0 #cbd5e1,0 1px 3px rgba(15,23,42,.05)}
 .patio-item.aguardando{box-shadow:inset 4px 0 #d97706,0 1px 3px rgba(15,23,42,.05)}
+.patio-item.aguardando_peca{box-shadow:inset 4px 0 #9333ea,0 1px 3px rgba(15,23,42,.05)}
 .patio-item.em_servico{box-shadow:inset 4px 0 #2563EB,0 1px 3px rgba(15,23,42,.05)}
 .patio-item.pronto{box-shadow:inset 4px 0 #16a34a,0 1px 3px rgba(15,23,42,.05)}
 .patio-linha{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
 .patio-veiculo{font-weight:700;color:#0f172a;font-size:16px}.patio-dados{color:#64748b;font-size:13px;margin-top:4px;line-height:1.45}
 .patio-status{flex:0 0 auto;font-size:11px;font-weight:700;border-radius:999px;padding:4px 10px}
-.patio-status.aguardando{background:#fef3c7;color:#b45309}.patio-status.em_servico{background:#dbeafe;color:#1d4ed8}.patio-status.pronto{background:#dcfce7;color:#15803d}.patio-status.entregue{background:#e2e8f0;color:#475569}
+.patio-status.aguardando{background:#fef3c7;color:#b45309}.patio-status.aguardando_peca{background:#f3e8ff;color:#7e22ce}.patio-status.em_servico{background:#dbeafe;color:#1d4ed8}.patio-status.pronto{background:#dcfce7;color:#15803d}.patio-status.entregue{background:#e2e8f0;color:#475569}
 .receb-busca{width:100%;box-sizing:border-box;margin-top:16px;padding:12px 14px;border:1px solid #cbd5e1;border-radius:12px;font-size:15px;font-family:inherit;background:#fff;color:#0f172a}
 .patio-item.entregue{box-shadow:inset 4px 0 #94a3b8,0 1px 3px rgba(15,23,42,.05)}
 .patio-item.recusado{box-shadow:inset 4px 0 #dc2626,0 1px 3px rgba(15,23,42,.05)}
@@ -10780,6 +10932,18 @@ button.patio-cont.ativo span{font-weight:700}
 .retrab-custo-titulo{font-weight:700;color:#a63d3d;font-size:14px;margin-bottom:4px}
 .retrab-custo-ajuda{font-size:12px;color:#8a6d6d;margin-bottom:8px;line-height:1.45}
 .retrab-custo input{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;font-family:inherit;box-sizing:border-box;background:#fff;margin-top:6px}
+.patio-peca-info{margin-top:10px;border:1px solid #e9d5ff;background:#faf5ff;border-radius:12px;padding:10px 12px;font-size:13px;color:#6b21a8;line-height:1.5}
+.patio-peca-form{margin-top:10px;border:1px solid #e9d5ff;background:#fff;border-radius:12px;padding:12px}
+.patio-peca-form label{display:block;font-size:12px;font-weight:700;color:#7e22ce;margin-top:8px}
+.patio-peca-form input{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;font-family:inherit;box-sizing:border-box;background:#fff;margin-top:4px}
+.patio-prazo{margin-top:8px;font-size:13px;color:#64748b}
+.patio-prazo-selo{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.04em;border-radius:999px;padding:4px 10px;margin-right:8px}
+.patio-prazo-selo.atrasado{background:#fee2e2;color:#b91c1c}
+.patio-prazo-selo.hoje{background:#fef3c7;color:#92400e}
+.patio-atrasados-btn{display:block;width:100%;margin-top:8px;border:1px solid #fecaca;background:#fef2f2;color:#b91c1c;border-radius:12px;padding:10px;font-size:14px;font-weight:700;font-family:inherit;cursor:pointer}
+.patio-atrasados-btn.ativo{background:#fee2e2}
+.patio-prazo-btn{display:block;margin:2px auto 0;background:transparent;border:0;color:#2563EB;border-radius:8px;padding:8px 4px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
+.patio-peca-btn{display:block;margin:2px auto 0;background:transparent;border:0;color:#7e22ce;border-radius:8px;padding:8px 4px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
 #modalRetornoPatio{display:none;position:fixed;inset:0;z-index:2147482200;background:rgba(15,23,42,.55);overflow:auto;padding:18px 12px}
 .retorno-opcao{display:block;width:100%;text-align:left;border:1px solid #e2e8f0;background:#fff;border-radius:14px;padding:14px;margin-top:10px;cursor:pointer;font-family:inherit;box-sizing:border-box}
 .retorno-opcao b{display:block;font-size:16px;color:#1e293b}
@@ -10967,7 +11131,7 @@ button.patio-cont.ativo span{font-weight:700}
 </style>
 <div id="modalPatio" role="dialog" aria-modal="true" aria-label="Pátio da oficina">
  <div class="patio-card">
-  <div class="patio-topo"><div><h2>Pátio da oficina</h2><p>Carros das Ordens de Serviço. Um toque avança: aguardando → em serviço → pronto → entregue.</p></div><button type="button" class="patio-fechar" onclick="fecharPatio()" aria-label="Fechar">&times;</button></div>
+  <div class="patio-topo"><div><h2>Pátio da oficina</h2><p>Carros das Ordens de Serviço. Um toque avança: aguardando → em serviço → pronto → entregue. Se faltar peça, marque “Aguardando peça”.</p></div><button type="button" class="patio-fechar" onclick="fecharPatio()" aria-label="Fechar">&times;</button></div>
   <div id="patioContadores"></div>
   <div id="listaPatio"></div>
  </div>
@@ -10989,17 +11153,24 @@ button.patio-cont.ativo span{font-weight:700}
 </div>
 <script>
 (function(){
- var ORDEM=['aguardando','em_servico','pronto','entregue'];
- var ROTULO={aguardando:'Aguardando',em_servico:'Em serviço',pronto:'Pronto',entregue:'Entregue'};
+ var ORDEM=['aguardando','aguardando_peca','em_servico','pronto','entregue'];
+ var PROXIMO={aguardando:'em_servico',aguardando_peca:'em_servico',em_servico:'pronto',pronto:'entregue'};
+ var ANTERIOR={aguardando_peca:'aguardando',em_servico:'aguardando',pronto:'em_servico'};
+ var ROTULO={aguardando:'Aguardando',aguardando_peca:'Aguardando peça',em_servico:'Em serviço',pronto:'Pronto',entregue:'Entregue'};
  var ICO_CHAVE='<svg class="sio-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8 20 3"/><path d="M16.5 6.5 19.5 9.5"/><path d="M13.8 9.2 16.3 11.7"/></svg>';
  var ICO_CEDULA='<svg class="sio-ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2.5"/><circle cx="12" cy="12" r="3"/></svg>';
  var ICO_DOC='<svg class="sio-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5h8L19 7.5v14H6z"/><path d="M13.5 2.5v5.5H19"/><path d="M9 12h6M9 15.5h6"/></svg>';
- var AVANCAR={aguardando:'▶ Iniciar serviço',em_servico:'✔ Marcar pronto',pronto:ICO_CHAVE+' Marcar entregue'};
+ var AVANCAR={aguardando:'▶ Iniciar serviço',aguardando_peca:'✔ Peça chegou → Em serviço',em_servico:'✔ Marcar pronto',pronto:ICO_CHAVE+' Marcar entregue'};
  function registros(){
   if(typeof lerHistorico!=='function')return [];
-  var peso={pronto:0,em_servico:1,aguardando:2};
+  var peso={pronto:0,em_servico:1,aguardando_peca:2,aguardando:3};
   return lerHistorico().filter(function(o){return o&&o.tipoDocumento==='ORDEM DE SERVIÇO'&&o.patioStatus&&o.patioStatus!=='entregue';})
-   .sort(function(a,b){return (peso[a.patioStatus]-peso[b.patioStatus])||((a.patioAtualizadoEm||0)-(b.patioAtualizadoEm||0));});
+   .sort(function(a,b){
+    var atrasoA=atrasoUteisDe(a), atrasoB=atrasoUteisDe(b);
+    if((atrasoB>0)!==(atrasoA>0))return atrasoB>0?1:-1;
+    if(atrasoA!==atrasoB)return atrasoB-atrasoA;
+    return (peso[a.patioStatus]-peso[b.patioStatus])||((a.patioAtualizadoEm||0)-(b.patioAtualizadoEm||0));
+   });
  }
  function respListaDe(lista){
   if(!Array.isArray(lista))return [];
@@ -11018,6 +11189,10 @@ button.patio-cont.ativo span{font-weight:700}
  }
  function salvar(orc){
   orc.patioForaDoPatio=orc.patioStatus?false:!!orc.patioForaDoPatio;
+  orc.patioPrazoSaida=orc.patioPrazoSaida?String(orc.patioPrazoSaida):null;
+  orc.patioPeca=(orc.patioPeca&&typeof orc.patioPeca==='object')
+   ? {descricao:String(orc.patioPeca.descricao||''),previsao:orc.patioPeca.previsao?String(orc.patioPeca.previsao):null,desde:orc.patioPeca.desde?Number(orc.patioPeca.desde):null}
+   : null;
   orc.retrabalhos=retrabalhosDe(orc);
   orc.patioResponsaveis=responsaveisDe(orc);
   if(typeof orc.patioResponsavel!=='string')orc.patioResponsavel=orc.patioResponsaveis.map(function(r){return r.nome;}).join(', ');
@@ -11163,27 +11338,124 @@ button.patio-cont.ativo span{font-weight:700}
   salvar(o);abrirPatio();
   alert('Custo do retrabalho salvo: '+fmtValor(ativo.custo)+' de prejuízo.');
  };
- window.patioFiltrar=function(filtro){window._patioFiltro=filtro;window._patioRespAberto=null;window._patioRespRetAberto=null;abrirPatio();};
+ function fmtDataPeca(iso){
+  if(!iso)return '';
+  var partes=String(iso).split('-');
+  if(partes.length!==3)return String(iso);
+  return partes[2]+'/'+partes[1]+'/'+partes[0];
+ }
+ function htmlPeca(o,idx){
+  var peca=(o.patioPeca&&typeof o.patioPeca==='object')?o.patioPeca:null;
+  var html='';
+  if(o.patioStatus==='aguardando_peca'){
+   html+='<div class="patio-peca-info"><b>Peça aguardada:</b> '+escapeHtml(peca&&peca.descricao?peca.descricao:'(não informada)')
+    +(peca&&peca.previsao?'<br><b>Previsão de chegada:</b> '+escapeHtml(fmtDataPeca(peca.previsao)):'<br>Sem previsão de chegada informada.')
+    +'</div>';
+  }
+  if(window._patioPecaAberto===idx){
+   html+='<div class="patio-peca-form"><b style="color:#7e22ce">Aguardando peça</b>'
+    +'<label>Qual peça está aguardando?</label>'
+    +'<input type="text" id="patioPecaDesc-'+idx+'" value="'+escapeHtml(peca?peca.descricao||'':'')+'" placeholder="Ex.: amortecedor dianteiro">'
+    +'<label>Previsão de chegada (opcional)</label>'
+    +'<input type="date" id="patioPecaPrev-'+idx+'" value="'+escapeHtml(peca&&peca.previsao?peca.previsao:'')+'">'
+    +'<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-primary" onclick="patioConfirmarPeca('+idx+')">Salvar e aguardar peça</button>'
+    +'<button type="button" class="sio-btn sio-btn-soft" onclick="patioFecharPeca()">Cancelar</button></div></div>';
+  }
+  return html;
+ }
+ window.patioAbrirPeca=function(idx){
+  window._patioRespAberto=null;window._patioRespRetAberto=null;
+  window._patioPecaAberto=(window._patioPecaAberto===idx)?null:idx;
+  abrirPatio();
+ };
+ window.patioFecharPeca=function(){window._patioPecaAberto=null;abrirPatio();};
+ window.patioConfirmarPeca=function(idx){
+  var o=pegar(idx);if(!o)return;
+  var campoDesc=document.getElementById('patioPecaDesc-'+idx);
+  var campoPrev=document.getElementById('patioPecaPrev-'+idx);
+  var desc=campoDesc?String(campoDesc.value||'').trim():'';
+  if(!desc){alert('Informe qual peça está aguardando.');if(campoDesc)campoDesc.focus();return;}
+  o.patioPeca={descricao:desc,previsao:(campoPrev&&campoPrev.value)?String(campoPrev.value):null,desde:Date.now()};
+  o.patioStatus='aguardando_peca';
+  o.patioAtualizadoEm=Date.now();
+  window._patioPecaAberto=null;
+  salvar(o);abrirPatio();
+ };
+ function htmlPrazo(o,idx){
+  var prazo=prazoDe(o);
+  var hoje=hojeIso();
+  var html='';
+  if(prazo){
+   var atraso=diasUteisEntre(prazo,hoje);
+   var faltam=diasUteisEntre(hoje,prazo);
+   var selo='';
+   if(atraso>0)selo='<span class="patio-prazo-selo atrasado">ATRASADO '+atraso+(atraso===1?' DIA ÚTIL':' DIAS ÚTEIS')+'</span>';
+   else if(prazo===hoje)selo='<span class="patio-prazo-selo hoje">VENCE HOJE</span>';
+   html+='<div class="patio-prazo">'+selo+'Saída prevista: <b>'+escapeHtml(fmtDataPeca(prazo))+'</b>'
+    +(faltam>0?' · faltam '+faltam+(faltam===1?' dia útil':' dias úteis'):'')
+    +'</div>';
+  }
+  if(window._patioPrazoAberto===idx){
+   html+='<div class="patio-peca-form"><b style="color:#2563EB">'+(prazo?'Reagendar prazo':'Definir prazo')+'</b>'
+    +'<label>Saída prevista</label>'
+    +'<input type="date" id="patioPrazoData-'+idx+'" value="'+escapeHtml(prazo||'')+'">'
+    +'<div class="patio-acoes"><button type="button" class="sio-btn sio-btn-primary" onclick="patioConfirmarPrazo('+idx+')">Salvar prazo</button>'
+    +'<button type="button" class="sio-btn sio-btn-soft" onclick="patioFecharPrazo()">Cancelar</button></div></div>';
+  }
+  return html;
+ }
+ window.patioAbrirPrazo=function(idx){
+  window._patioRespAberto=null;window._patioRespRetAberto=null;window._patioPecaAberto=null;
+  window._patioPrazoAberto=(window._patioPrazoAberto===idx)?null:idx;
+  abrirPatio();
+ };
+ window.patioFecharPrazo=function(){window._patioPrazoAberto=null;abrirPatio();};
+ window.patioConfirmarPrazo=function(idx){
+  var o=pegar(idx);if(!o)return;
+  var campo=document.getElementById('patioPrazoData-'+idx);
+  var data=campo?String(campo.value||''):'';
+  if(!data){alert('Escolha a data de saída prevista.');return;}
+  var ag=agendamentoDe(o);
+  window._patioPrazoAberto=null;
+  if(ag&&window.salvarAgendamentoNuvem){
+   // Fonte única: reagenda na agenda, o Pátio lê de lá.
+   var reg=Object.assign({},ag,{dataSaida:data,atualizadoEm:Date.now()});
+   window.salvarAgendamentoNuvem(reg).then(function(){
+    var lista=window.agendaListaSio||[];
+    var i=lista.findIndex(function(a){return a&&String(a.id)===String(reg.id);});
+    if(i>=0)lista[i]=reg;
+    abrirPatio();
+   }).catch(function(err){alert('Não foi possível salvar o prazo na agenda: '+((err&&err.message)||err));});
+   return;
+  }
+  o.patioPrazoSaida=data;
+  o.patioAtualizadoEm=Date.now();
+  salvar(o);abrirPatio();
+ };
+ window.patioFiltrar=function(filtro){window._patioFiltro=filtro;window._patioRespAberto=null;window._patioRespRetAberto=null;window._patioPecaAberto=null;window._patioPrazoAberto=null;abrirPatio();};
  window.abrirPatio=function(){
   var lista=registros();
-  var cont={aguardando:0,em_servico:0,pronto:0};
+  var cont={aguardando:0,aguardando_peca:0,em_servico:0,pronto:0};
   lista.forEach(function(o){if(cont[o.patioStatus]!==undefined)cont[o.patioStatus]++;});
   var filtro=window._patioFiltro||'todos';
-  if(filtro!=='todos'&&cont[filtro]===undefined)filtro='todos';
+  var totalAtrasados=lista.filter(function(o){return atrasoUteisDe(o)>0;}).length;
+  if(filtro!=='todos'&&filtro!=='atrasados'&&cont[filtro]===undefined)filtro='todos';
   function contBtn(chave,rotulo,valor){
    return '<button type="button" class="patio-cont '+chave+(filtro===chave?' ativo':'')+'" onclick="patioFiltrar(\''+chave+'\')" aria-pressed="'+(filtro===chave)+'"><b>'+valor+'</b><span>'+rotulo+'</span></button>';
   }
   document.getElementById('patioContadores').innerHTML='<div class="patio-contadores">'
    +contBtn('todos','Todos',lista.length)
    +contBtn('aguardando','Aguardando',cont.aguardando)
+   +contBtn('aguardando_peca','Peça',cont.aguardando_peca)
    +contBtn('em_servico','Em serviço',cont.em_servico)
-   +contBtn('pronto','Pronto',cont.pronto)+'</div>';
-  var exibidos=(filtro==='todos')?lista:lista.filter(function(o){return o.patioStatus===filtro;});
+   +contBtn('pronto','Pronto',cont.pronto)+'</div>'
+   +((totalAtrasados>0||filtro==='atrasados')?'<button type="button" class="patio-atrasados-btn'+(filtro==='atrasados'?' ativo':'')+'" onclick="patioFiltrar(\''+(filtro==='atrasados'?'todos':'atrasados')+'\')">⚠ Atrasados · '+totalAtrasados+(filtro==='atrasados'?' (toque para ver todos)':'')+'</button>':'');
+  var exibidos=(filtro==='todos')?lista:(filtro==='atrasados'?lista.filter(function(o){return atrasoUteisDe(o)>0;}):lista.filter(function(o){return o.patioStatus===filtro;}));
   var el=document.getElementById('listaPatio');
   if(!lista.length){
    el.innerHTML='<div class="patio-vazio">Nenhum carro no pátio.<br>Quando um orçamento virar Ordem de Serviço, o carro entra aqui como “Aguardando”.</div>';
   }else if(!exibidos.length){
-   el.innerHTML='<div class="patio-vazio">Nenhum carro em “'+ROTULO[filtro]+'” agora.<br>Toque em Todos para ver todos os carros do pátio.</div>';
+   el.innerHTML='<div class="patio-vazio">Nenhum carro em “'+(filtro==='atrasados'?'Atrasados':ROTULO[filtro])+'” agora.<br>Toque em Todos para ver todos os carros do pátio.</div>';
   }else{
    el.innerHTML=exibidos.map(function(o,idx){
     var st=o.patioStatus;
@@ -11196,9 +11468,13 @@ button.patio-cont.ativo span{font-weight:700}
      +htmlResponsaveis(o,idx)
      +(retAtivo?htmlResponsaveisRetrabalho(retAtivo,idx):'')
      +(retAtivo?htmlCustoRetrabalho(retAtivo,idx):'')
+     +htmlPeca(o,idx)
+     +htmlPrazo(o,idx)
      +'<div class="patio-acoes">';
     if(st!=='aguardando')html+='<button type="button" class="sio-btn patio-voltar" onclick="patioVoltar('+idx+')">↩ Voltar</button>';
     html+='<button type="button" class="sio-btn sio-btn-primary" onclick="patioAvancar('+idx+')">'+AVANCAR[st]+'</button></div>';
+    if((st==='aguardando'||st==='em_servico')&&window._patioPecaAberto!==idx)html+='<button type="button" class="patio-peca-btn" onclick="patioAbrirPeca('+idx+')">⏳ Aguardando peça</button>';
+    if(window._patioPrazoAberto!==idx)html+='<button type="button" class="patio-prazo-btn" onclick="patioAbrirPrazo('+idx+')">📅 '+(prazoDe(o)?'Reagendar prazo':'Definir prazo')+'</button>';
     html+='<div class="patio-whats-row">';
     if(st==='pronto')html+='<button type="button" class="patio-whats" onclick="patioAvisarWhatsApp('+idx+')">Avisar no WhatsApp</button>';
     html+='<button type="button" class="patio-tirar" onclick="patioTirarDoPatio('+idx+')">Excluir do pátio</button></div>';
@@ -11208,7 +11484,7 @@ button.patio-cont.ativo span{font-weight:700}
   window._patioLista=exibidos;
   document.getElementById('modalPatio').style.display='block';
  };
- window.fecharPatio=function(){window._patioRespAberto=null;window._patioRespRetAberto=null;document.getElementById('modalPatio').style.display='none';};
+ window.fecharPatio=function(){window._patioRespAberto=null;window._patioRespRetAberto=null;window._patioPecaAberto=null;window._patioPrazoAberto=null;document.getElementById('modalPatio').style.display='none';};
  function pegar(idx){return (window._patioLista||[])[idx]||null;}
  window.patioTirarDoPatio=function(idx){
   var o=pegar(idx);if(!o)return;
@@ -11224,8 +11500,7 @@ button.patio-cont.ativo span{font-weight:700}
  };
  window.patioAvancar=function(idx){
   var o=pegar(idx);if(!o)return;
-  var i=ORDEM.indexOf(o.patioStatus);if(i<0||i>=ORDEM.length-1)return;
-  var novo=ORDEM[i+1];
+  var novo=PROXIMO[o.patioStatus];if(!novo)return;
   if(novo==='entregue'){
    var saldo=saldoDe(o);
    if(saldo>0.005){
@@ -11235,6 +11510,7 @@ button.patio-cont.ativo span{font-weight:700}
    }
    if(!confirm('Marcar o '+(o.veiculo||'veículo')+' como entregue? Ele sai do pátio.'))return;
   }
+  if(o.patioStatus==='aguardando_peca'&&novo==='em_servico')o.patioPeca=null;
   o.patioStatus=novo;o.patioAtualizadoEm=Date.now();
   if(novo==='entregue'){
    var listaRet=retrabalhosDe(o);
@@ -11245,8 +11521,8 @@ button.patio-cont.ativo span{font-weight:700}
  };
  window.patioVoltar=function(idx){
   var o=pegar(idx);if(!o)return;
-  var i=ORDEM.indexOf(o.patioStatus);if(i<=0)return;
-  o.patioStatus=ORDEM[i-1];o.patioAtualizadoEm=Date.now();
+  var anterior=ANTERIOR[o.patioStatus];if(!anterior)return;
+  o.patioStatus=anterior;o.patioAtualizadoEm=Date.now();
   salvar(o);abrirPatio();
  };
  window.patioAvisarWhatsApp=function(idx){
@@ -11296,7 +11572,7 @@ button.patio-cont.ativo span{font-weight:700}
  }
  function osAReceber(){
   if(typeof lerHistorico!=='function')return [];
-  return lerHistorico().filter(function(o){return o&&o.tipoDocumento==='ORDEM DE SERVIÇO'&&(o.patioStatus==='aguardando'||o.patioStatus==='em_servico'||o.patioStatus==='pronto'||o.patioStatus==='entregue')&&saldoDe(o)>0.005;})
+  return lerHistorico().filter(function(o){return o&&o.tipoDocumento==='ORDEM DE SERVIÇO'&&(o.patioStatus==='aguardando'||o.patioStatus==='aguardando_peca'||o.patioStatus==='em_servico'||o.patioStatus==='pronto'||o.patioStatus==='entregue')&&saldoDe(o)>0.005;})
    .sort(function(a,b){return (a.patioAtualizadoEm||0)-(b.patioAtualizadoEm||0);});
  }
  function osRecebidas(semLimite){
@@ -11575,6 +11851,135 @@ button.patio-cont.ativo span{font-weight:700}
  };
 })();
 </script>
+
+
+<script>
+(function(){
+ var PADRAO=['Óleo do motor e filtro','Filtro de ar','Pastilhas de freio','Discos de freio','Amortecedores','Correia dentada','Velas de ignição','Bateria','Pneus','Alinhamento e balanceamento','Embreagem','Arrefecimento (radiador e mangueiras)','Suspensão (buchas e pivôs)','Escapamento','Ar-condicionado'];
+ var ESTADOS=[['bom','Bom'],['reparo','Reparo'],['substituir','Substituir']];
+ function registroAtual(){
+  var id=document.getElementById('orcamentoIdAtivo').value;
+  if(!id||typeof lerHistorico!=='function')return null;
+  return lerHistorico().find(function(o){return o&&o.id==id;})||null;
+ }
+ function estadoInicial(){
+  var reg=registroAtual();
+  var salvos=(reg&&reg.checklistTecnico&&Array.isArray(reg.checklistTecnico.itens))?reg.checklistTecnico.itens:[];
+  var itens=PADRAO.map(function(nome){
+   var achado=salvos.find(function(i){return i&&String(i.nome).toLowerCase()===nome.toLowerCase();});
+   return {nome:nome,estado:achado?achado.estado:null};
+  });
+  salvos.forEach(function(i){
+   if(i&&String(i.nome||'').trim()&&!itens.some(function(x){return x.nome.toLowerCase()===String(i.nome).trim().toLowerCase();})){
+    itens.push({nome:String(i.nome).trim(),estado:i.estado||null});
+   }
+  });
+  return itens;
+ }
+ function render(){
+  var itens=window._checklistTecnicoItens||[];
+  document.getElementById('listaChecklistTecnico').innerHTML=itens.map(function(item,idx){
+   return '<div class="ct-item"><span class="ct-nome">'+escapeHtml(item.nome)+'</span><span class="ct-opts">'
+    +ESTADOS.map(function(e){
+      var sel=item.estado===e[0];
+      return '<button type="button" class="ct-opt'+(sel?' sel-'+e[0]:'')+'" aria-pressed="'+sel+'" onclick="marcarChecklistTecnico('+idx+',\''+e[0]+'\')">'+e[1]+'</button>';
+     }).join('')
+    +'</span></div>';
+  }).join('');
+  var marcados=itens.filter(function(i){return i.estado==='reparo'||i.estado==='substituir';}).length;
+  var bons=itens.filter(function(i){return i.estado==='bom';}).length;
+  document.getElementById('ctResumo').textContent=marcados
+   ? marcados+' item(ns) de reparo/substituição vão para o orçamento'+(bons?'; '+bons+' marcado(s) como bom ficam registrados na revisão.':'.')
+   : 'Nenhum item de reparo ou substituição marcado ainda.';
+ }
+ window.abrirChecklistTecnico=function(){
+  window._checklistTecnicoItens=estadoInicial();
+  render();
+  document.getElementById('modalChecklistTecnico').style.display='block';
+ };
+ window.fecharChecklistTecnico=function(){document.getElementById('modalChecklistTecnico').style.display='none';};
+ window.marcarChecklistTecnico=function(idx,estado){
+  var itens=window._checklistTecnicoItens||[];
+  if(!itens[idx])return;
+  itens[idx].estado=(itens[idx].estado===estado)?null:estado;
+  render();
+ };
+ window.adicionarItemChecklistTecnico=function(){
+  var campo=document.getElementById('ctNovoItem');
+  var nome=campo?String(campo.value||'').trim():'';
+  if(!nome){alert('Escreva o nome do item.');return;}
+  var itens=window._checklistTecnicoItens||[];
+  if(itens.some(function(i){return i.nome.toLowerCase()===nome.toLowerCase();})){alert('Esse item já está na lista.');return;}
+  itens.push({nome:nome,estado:null});
+  campo.value='';
+  render();
+ };
+ window.gerarOrcamentoChecklistTecnico=function(){
+  var itens=window._checklistTecnicoItens||[];
+  var paraOrcamento=itens.filter(function(i){return i.estado==='reparo'||i.estado==='substituir';});
+  if(!paraOrcamento.length){alert('Marque pelo menos um item como Reparo ou Substituir para gerar o orçamento.');return;}
+  var existentes=Array.from(document.querySelectorAll('#tabelaPecas tbody tr input[type="text"]'))
+   .map(function(c){return String(c.value||'').trim().toUpperCase();}).filter(Boolean);
+  var adicionados=0, jaEstavam=0;
+  paraOrcamento.forEach(function(item){
+   var descricao=item.nome.toUpperCase();
+   if(existentes.includes(descricao)){jaEstavam++;return;}
+   var linha=adicionarLinha({interno:true});
+   if(!linha)return;
+   var campoDesc=linha.querySelector('input[type="text"]');
+   if(campoDesc)campoDesc.value=descricao;
+   var chk=linha.querySelectorAll('input[type="checkbox"]');
+   if(item.estado==='substituir'&&chk[0]){chk[0].checked=true;atualizarOperacaoLinha(chk[0]);}
+   if(item.estado==='reparo'&&chk[1]){chk[1].checked=true;atualizarOperacaoLinha(chk[1]);}
+   existentes.push(descricao);
+   adicionados++;
+  });
+  window._checklistTecnicoPendente={data:Date.now(),itens:itens.map(function(i){return {nome:i.nome,estado:i.estado};})};
+  var reg=registroAtual();
+  if(reg&&typeof salvarHistorico==='function'){
+   var historico=lerHistorico();
+   var alvo=historico.find(function(o){return o&&o.id==reg.id;});
+   if(alvo){
+    alvo.checklistTecnico={data:Date.now(),itens:itens.map(function(i){return {nome:i.nome,estado:i.estado};})};
+    alvo.atualizadoEm=Date.now();
+    salvarHistorico(historico);
+    if(window.usuarioFirebaseId&&window.firebaseDb&&typeof agendarEnvioOrcamentoNuvem==='function')agendarEnvioOrcamentoNuvem(alvo,false);
+   }
+  }
+  fecharChecklistTecnico();
+  if(typeof calcularTotal==='function')calcularTotal();
+  if(typeof autoSalvarOrcamentoTempoReal==='function')autoSalvarOrcamentoTempoReal();
+  alert(adicionados
+   ? adicionados+' item(ns) da revisão entraram no orçamento. Agora coloque o valor da peça e da mão de obra de cada um.'+(jaEstavam?' '+jaEstavam+' já estava(m) no orçamento e não foi(ram) duplicado(s).':'')
+   : 'Os itens marcados já estavam no orçamento; nada foi duplicado.');
+ };
+})();
+</script>
+<style id="checklistTecnicoCss">
+#modalChecklistTecnico{display:none;position:fixed;inset:0;z-index:2147482100;background:rgba(15,23,42,.55);overflow:auto;padding:18px 12px}
+.ct-item{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin-top:8px;background:#fff}
+.ct-nome{font-size:15px;color:#1e293b;font-weight:600}
+.ct-opts{display:flex;gap:6px;flex:0 0 auto}
+.ct-opt{border:1px solid #cbd5e1;background:#fff;color:#64748b;border-radius:999px;padding:7px 11px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
+.ct-opt.sel-bom{background:#dcfce7;border-color:#16a34a;color:#166534}
+.ct-opt.sel-reparo{background:#fef3c7;border-color:#d97706;color:#92400e}
+.ct-opt.sel-substituir{background:#fee2e2;border-color:#dc2626;color:#991b1b}
+.ct-add{display:flex;gap:8px;margin-top:14px}
+.ct-add input{flex:1;padding:11px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;font-family:inherit;box-sizing:border-box;background:#fff;min-width:0}
+.ct-acoes{display:flex;gap:8px;margin-top:16px}
+.ct-acoes .sio-btn{flex:1;width:auto}
+.ct-resumo{margin-top:12px;font-size:13px;color:#475569;line-height:1.5}
+@media (min-width:1024px){#modalChecklistTecnico{left:280px;padding:28px}}
+</style>
+<div id="modalChecklistTecnico" role="dialog" aria-modal="true" aria-label="Checklist técnico">
+ <div class="patio-card">
+  <div class="patio-topo"><div><h2>Checklist técnico</h2><p>Marque cada item da revisão: <b>Bom</b>, <b>Reparo</b> ou <b>Substituir</b>. Ao gerar, os itens de reparo e substituição entram no orçamento para você colocar os valores. Item sem marcação fica fora.</p></div><button type="button" class="patio-fechar" onclick="fecharChecklistTecnico()" aria-label="Fechar">×</button></div>
+  <div id="listaChecklistTecnico"></div>
+  <div class="ct-add"><input type="text" id="ctNovoItem" placeholder="Outro item (ex.: coxim do motor)"><button type="button" class="sio-btn sio-btn-soft" onclick="adicionarItemChecklistTecnico()">Adicionar</button></div>
+  <div class="ct-resumo" id="ctResumo"></div>
+  <div class="ct-acoes"><button type="button" class="sio-btn sio-btn-soft" onclick="fecharChecklistTecnico()">Cancelar</button><button type="button" class="sio-btn sio-btn-primary" onclick="gerarOrcamentoChecklistTecnico()">Gerar orçamento dos itens</button></div>
+ </div>
+</div>
 <div id="modalAprovacoes" role="dialog" aria-modal="true" aria-label="Aprovações">
  <div class="patio-card">
   <div class="patio-topo"><div><h2>Aprovações</h2><p>Retornos que chegaram e ainda não foram abertos: aprovação de orçamento e assinatura de checklist. Toque num retorno para verificar; depois de aberto, ele sai desta lista.</p></div><button type="button" class="patio-fechar" onclick="fecharAprovacoes()" aria-label="Fechar">&times;</button></div>
