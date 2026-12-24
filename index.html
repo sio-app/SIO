@@ -6668,16 +6668,27 @@ body.sio-menu-aberto{overflow:hidden}
             listaDiv.innerHTML = "<p style='text-align:center; padding: 15px; color: #777;'>Nenhuma passagem encontrada para esta placa.</p>";
             return;
         }
+        const donoAtual = String((passagens[0] && passagens[0].cliente) || '').trim().toUpperCase();
         listaDiv.innerHTML = passagens.map(function(orc) {
             const ehOS = orc.tipoDocumento === 'ORDEM DE SERVIÇO';
             const dataTxt = String(orc.dataOS || orc.data || '').split('-').reverse().join('/') || 'Sem data';
             const servicos = (Array.isArray(orc.itens) ? orc.itens : [])
-                .map(i => String((i && i.descricao) || '').trim()).filter(Boolean);
+                .map(i => {
+                    const desc = String((i && i.descricao) || '').trim();
+                    if (!desc) return '';
+                    const ops = [];
+                    if (i.troca) ops.push('Troca');
+                    if (i.reparo) ops.push('Reparo');
+                    if (i.pintura) ops.push('Pintura');
+                    if (i.ri && !i.troca) ops.push('R&I');
+                    return desc + (ops.length ? ' — ' + ops.join(' + ') : '');
+                }).filter(Boolean);
             const autorizado = (typeof totalAutorizadoAprovacao === 'function') ? totalAutorizadoAprovacao(orc) : null;
             const valorTxt = autorizado !== null && autorizado !== undefined
                 ? 'Autorizado: ' + moedaAprovacao(autorizado)
                 : (orc.total || moedaAprovacao(Number(orc.totalNum) || 0));
             const selos = [];
+            if (donoAtual && String(orc.cliente || '').trim().toUpperCase() !== donoAtual) selos.push('<span style="background:#f1f5f9;color:#64748b;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700;">Proprietário anterior</span>');
             if (checklistAssinadoRegistro(orc)) selos.push('<span style="background:#dcfce7;color:#15803d;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700;">Checklist assinado</span>');
             const qtdRetrabalho = (Array.isArray(orc.retrabalhos) ? orc.retrabalhos.filter(r => r && typeof r === 'object').length : 0);
             if (qtdRetrabalho) selos.push('<span style="background:#ffe4e6;color:#9f1239;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700;">Retrabalho' + (qtdRetrabalho > 1 ? ' x' + qtdRetrabalho : '') + '</span>');
@@ -7592,12 +7603,38 @@ body.sio-menu-aberto{overflow:hidden}
             if (valor === undefined || valor === null || String(valor).trim() === '') return;
             document.getElementById(id).value = valor;
         };
-        preencher('cliente', (orc && orc.cliente) || (cli && cli.nome));
-        preencher('telefone', (orc && orc.telefone) || (cli && cli.telefone));
-        preencher('cpfCnpj', (orc && orc.cpfCnpj) || (cli && cli.cpf));
+        // Carro conhecido: se o cliente ainda não foi preenchido, pergunta se
+        // trocou de dono antes de puxar nome/telefone/CPF do proprietário
+        // anterior. Sim = limpa os dados pessoais e mantém os do carro
+        // (placa, veículo, ano, cor); o histórico pela placa continua.
+        const nomeAnterior = String((orc && orc.cliente) || (cli && cli.nome) || '').trim();
+        const campoCliente = document.getElementById('cliente');
+        // Guarda a resposta por placa+dono: perguntar de novo a cada blur
+        // irrita, mas sem guardar o "sim" um segundo orçamento da mesma
+        // placa na mesma sessão preencheria o dono antigo de volta.
+        const chaveTrocaDono = placa + '|' + nomeAnterior.toUpperCase();
+        let novoProprietario = false;
+        if (nomeAnterior && !campoCliente.value.trim()) {
+            if (window._respostaTrocaDono && window._respostaTrocaDono.chave === chaveTrocaDono) {
+                novoProprietario = window._respostaTrocaDono.novo;
+            } else {
+                novoProprietario = confirm('Este veículo era de ' + nomeAnterior + '.\n\nTrocou de dono?\n\nOK = sim, novo proprietário (limpa nome, telefone e CPF/CNPJ)\nCancelar = não, é o mesmo dono');
+                window._respostaTrocaDono = { chave: chaveTrocaDono, novo: novoProprietario };
+            }
+        }
+        if (novoProprietario) {
+            campoCliente.value = '';
+            document.getElementById('telefone').value = '';
+            document.getElementById('cpfCnpj').value = '';
+        } else if (!campoCliente.value.trim()) {
+            preencher('cliente', nomeAnterior);
+            preencher('telefone', (orc && orc.telefone) || (cli && cli.telefone));
+            preencher('cpfCnpj', (orc && orc.cpfCnpj) || (cli && cli.cpf));
+        }
         preencher('veiculo', (orc && orc.veiculo) || (cli && cli.modelo));
         preencher('ano', orc && orc.ano);
         preencher('cor', orc && orc.cor);
+        if (novoProprietario) campoCliente.focus();
         const campoCpf = document.getElementById('cpfCnpj');
         if (campoCpf.value && typeof mascaraCpfCnpj === 'function') mascaraCpfCnpj(campoCpf);
         autoSalvarOrcamentoTempoReal();
@@ -10875,6 +10912,9 @@ button.patio-cont.ativo span{font-weight:700}
 .patio-peca-item.chegou .nome{text-decoration:line-through;color:#64748b}
 .patio-peca-item .estado{margin-left:auto;font-size:12px;font-weight:700;color:#7e22ce;white-space:nowrap}
 .patio-peca-item.chegou .estado{color:#15803d}
+.patio-peca-item.selecionada{background:#faf5ff;border-color:#d8b4fe}
+.patio-peca-item.selecionada .caixa{background:#7e22ce;border-color:#7e22ce}
+.patio-peca-item:not(.selecionada){opacity:.55}
 .patio-peca-progresso{margin-top:8px;font-size:13px;font-weight:700;color:#7e22ce}
 .patio-prazo{margin-top:8px;font-size:13px;color:#64748b}
 .patio-prazo-selo{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.04em;border-radius:999px;padding:4px 10px;margin-right:8px}
@@ -11398,8 +11438,10 @@ button.patio-cont.ativo span{font-weight:700}
     html+='<label>Peças de troca do orçamento — desmarque a que já tem na oficina</label>'
      +'<div class="patio-peca-lista">'
      +doOrcamento.map(function(nome,i){
-       return '<label class="patio-peca-item"><input type="checkbox" class="patioPecaSel-'+idx+'" value="'+escapeHtml(nome)+'" checked style="width:22px;height:22px;accent-color:#7e22ce">'
-        +'<span class="nome">'+escapeHtml(nome)+'</span></label>';
+       return '<button type="button" class="patio-peca-item selecionada" onclick="patioAlternarSelecaoPeca(this)" aria-pressed="true">'
+        +'<span class="caixa">✓</span><span class="nome">'+escapeHtml(nome)+'</span>'
+        +'<span class="estado">Aguardar</span>'
+        +'<input type="checkbox" class="patioPecaSel-'+idx+'" value="'+escapeHtml(nome)+'" checked style="display:none"></button>';
       }).join('')
      +'</div>';
    }else{
@@ -11421,6 +11463,19 @@ button.patio-cont.ativo span{font-weight:700}
   abrirPatio();
  };
  window.patioFecharPeca=function(){window._patioPecaAberto=null;abrirPatio();};
+ // Seleção das peças no formulário: caixa grande com ✓ visível
+ // (o checkbox nativo ficava invisível pelo CSS global).
+ window.patioAlternarSelecaoPeca=function(el){
+  var chk=el.querySelector('input[type="checkbox"]');
+  if(chk)chk.checked=!chk.checked;
+  var marcada=chk?chk.checked:false;
+  el.classList.toggle('selecionada',marcada);
+  el.setAttribute('aria-pressed',marcada);
+  var caixa=el.querySelector('.caixa');
+  if(caixa)caixa.textContent=marcada?'✓':'';
+  var estado=el.querySelector('.estado');
+  if(estado)estado.textContent=marcada?'Aguardar':'Já tem';
+ };
  window.patioConfirmarPeca=function(idx){
   var o=pegar(idx);if(!o)return;
   var selecionadas=Array.from(document.querySelectorAll('.patioPecaSel-'+idx+':checked')).map(function(c){return c.value;});
@@ -11605,6 +11660,9 @@ button.patio-cont.ativo span{font-weight:700}
  window.patioVoltar=function(idx){
   var o=pegar(idx);if(!o)return;
   var anterior=ANTERIOR[o.patioStatus];if(!anterior)return;
+  if(o.patioStatus==='pronto'){
+   if(!confirm('O '+(o.veiculo||'veículo')+(o.placa?' ('+o.placa+')':'')+' já está PRONTO.\n\nVoltar mesmo assim para “'+ROTULO[anterior]+'”?'))return;
+  }
   o.patioStatus=anterior;o.patioAtualizadoEm=Date.now();
   salvar(o);abrirPatio();
  };
