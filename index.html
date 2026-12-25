@@ -5560,6 +5560,10 @@ body.sio-menu-aberto{overflow:hidden}
             checklistVinculado: checklistAntigo,
             checklistsComplementares: existente && Array.isArray(existente.checklistsComplementares) ? existente.checklistsComplementares : [],
             oleoAviso: (existente && existente.oleoAviso) ? existente.oleoAviso : null,
+            cobradoEm: (existente && existente.cobradoEm) ? Number(existente.cobradoEm) : null,
+            lembrarEm: (existente && existente.lembrarEm) ? Number(existente.lembrarEm) : null,
+            perdidoMotivo: (existente && existente.perdidoMotivo) ? String(existente.perdidoMotivo) : null,
+            perdidoEm: (existente && existente.perdidoEm) ? Number(existente.perdidoEm) : null,
             checklistTecnico: (function() {
                 const fonte = (existente && existente.checklistTecnico && typeof existente.checklistTecnico === 'object')
                     ? existente.checklistTecnico
@@ -10709,6 +10713,8 @@ body.sio-menu-aberto{overflow:hidden}
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirConfigOficina()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Configurações da oficina</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirFaturamento()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Faturamento</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirFinanceiro()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M2 10h20"/></svg>Financeiro</button>
+    <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirPainel()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20a8 8 0 1 1 8-8"/><path d="M12 12l4.5-4.5"/><circle cx="12" cy="12" r="1.4"/></svg>Painel de indicadores</button>
+    <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirPendentes()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Orçamentos pendentes <span id="badgePendentes" class="sio-menu-badge" style="display:none">0</span></button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirAgendaVeiculos()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>Agendamento</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirPatio()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.5-5A2 2 0 0 1 8.4 9.5h7.2a2 2 0 0 1 1.9 1.5L19 16"/><path d="M3 16h18v3h-2.5"/><path d="M3 19h2.5"/><circle cx="7.5" cy="19" r="1.6"/><circle cx="16.5" cy="19" r="1.6"/></svg>Pátio</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirRecebimento()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/></svg>Contas a Receber</button>
@@ -10724,7 +10730,7 @@ body.sio-menu-aberto{overflow:hidden}
 <script>
 (function(){
  var menu=document.getElementById('sioMenuLateral'),overlay=document.getElementById('sioMenuOverlay');
- window.abrirMenuLateralSio=function(){if(typeof atualizarBadgeAprovacoes==='function')atualizarBadgeAprovacoes();if(typeof consultarAprovacoesAguardando==='function')consultarAprovacoesAguardando();menu.classList.add('aberto');overlay.classList.add('aberto');menu.setAttribute('aria-hidden','false');document.body.classList.add('sio-menu-aberto');};
+ window.abrirMenuLateralSio=function(){if(typeof atualizarBadgeAprovacoes==='function')atualizarBadgeAprovacoes();if(typeof atualizarBadgePendentes==='function')atualizarBadgePendentes();if(typeof consultarAprovacoesAguardando==='function')consultarAprovacoesAguardando();menu.classList.add('aberto');overlay.classList.add('aberto');menu.setAttribute('aria-hidden','false');document.body.classList.add('sio-menu-aberto');};
  window.fecharMenuLateralSio=function(){menu.classList.remove('aberto');overlay.classList.remove('aberto');menu.setAttribute('aria-hidden','true');document.body.classList.remove('sio-menu-aberto');};
  var inicioX=null,inicioY=null,daBorda=false;
  document.addEventListener('touchstart',function(e){if(!e.touches.length)return;inicioX=e.touches[0].clientX;inicioY=e.touches[0].clientY;daBorda=inicioX<=28;},{passive:true});
@@ -10914,7 +10920,6 @@ button.patio-cont.ativo span{font-weight:700}
 .patio-peca-item.chegou .estado{color:#15803d}
 .patio-peca-item.selecionada{background:#faf5ff;border-color:#d8b4fe}
 .patio-peca-item.selecionada .caixa{background:#7e22ce;border-color:#7e22ce}
-.patio-peca-item:not(.selecionada){opacity:.55}
 .patio-peca-progresso{margin-top:8px;font-size:13px;font-weight:700;color:#7e22ce}
 .patio-prazo{margin-top:8px;font-size:13px;color:#64748b}
 .patio-prazo-selo{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.04em;border-radius:999px;padding:4px 10px;margin-right:8px}
@@ -11435,13 +11440,13 @@ button.patio-cont.ativo span{font-weight:700}
    var doOrcamento=pecasTrocaDe(o);
    html+='<div class="patio-peca-form"><b style="color:#7e22ce">Aguardando peça</b>';
    if(doOrcamento.length){
-    html+='<label>Peças de troca do orçamento — desmarque a que já tem na oficina</label>'
+    html+='<label>Peças de troca do orçamento — desmarcada = aguardando chegar. Marque só a que já chegou / já tem na oficina</label>'
      +'<div class="patio-peca-lista">'
      +doOrcamento.map(function(nome,i){
-       return '<button type="button" class="patio-peca-item selecionada" onclick="patioAlternarSelecaoPeca(this)" aria-pressed="true">'
-        +'<span class="caixa">✓</span><span class="nome">'+escapeHtml(nome)+'</span>'
-        +'<span class="estado">Aguardar</span>'
-        +'<input type="checkbox" class="patioPecaSel-'+idx+'" value="'+escapeHtml(nome)+'" checked style="display:none"></button>';
+       return '<button type="button" class="patio-peca-item" onclick="patioAlternarSelecaoPeca(this)" aria-pressed="false">'
+        +'<span class="caixa"></span><span class="nome">'+escapeHtml(nome)+'</span>'
+        +'<span class="estado">Aguardando</span>'
+        +'<input type="checkbox" class="patioPecaSel-'+idx+'" value="'+escapeHtml(nome)+'" style="display:none"></button>';
       }).join('')
      +'</div>';
    }else{
@@ -11469,21 +11474,22 @@ button.patio-cont.ativo span{font-weight:700}
   var chk=el.querySelector('input[type="checkbox"]');
   if(chk)chk.checked=!chk.checked;
   var marcada=chk?chk.checked:false;
-  el.classList.toggle('selecionada',marcada);
+  el.classList.toggle('chegou',marcada);
   el.setAttribute('aria-pressed',marcada);
   var caixa=el.querySelector('.caixa');
   if(caixa)caixa.textContent=marcada?'✓':'';
   var estado=el.querySelector('.estado');
-  if(estado)estado.textContent=marcada?'Aguardar':'Já tem';
+  if(estado)estado.textContent=marcada?'Chegou':'Aguardando';
  };
  window.patioConfirmarPeca=function(idx){
   var o=pegar(idx);if(!o)return;
-  var selecionadas=Array.from(document.querySelectorAll('.patioPecaSel-'+idx+':checked')).map(function(c){return c.value;});
+  // Desmarcada = aguardando chegar; marcada = já chegou/tem, fica fora da lista.
+  var selecionadas=Array.from(document.querySelectorAll('.patioPecaSel-'+idx+':not(:checked)')).map(function(c){return c.value;});
   var campoDesc=document.getElementById('patioPecaDesc-'+idx);
   if(campoDesc&&String(campoDesc.value||'').trim())selecionadas.push(String(campoDesc.value).trim());
   var campoExtra=document.getElementById('patioPecaExtra-'+idx);
   if(campoExtra&&String(campoExtra.value||'').trim())selecionadas.push(String(campoExtra.value).trim());
-  if(!selecionadas.length){alert('Marque pelo menos uma peça aguardada.');return;}
+  if(!selecionadas.length){alert('Todas as peças já chegaram. Não há peça aguardando neste carro.');return;}
   var campoPrev=document.getElementById('patioPecaPrev-'+idx);
   o.patioPeca={
    pecas:selecionadas.map(function(nome){return {descricao:nome,chegou:false};}),
@@ -11724,6 +11730,13 @@ button.patio-cont.ativo span{font-weight:700}
  }
  // Resumo para o Relatório de Faturamento: recebido (lançamentos cuja data cai no período)
  // e saldo em aberto hoje de todas as OS no pátio/entregues (mesma regra da lista "A receber" de Contas a Receber, sinal incluído).
+ // Helpers expostos para o Painel de indicadores reusar a mesma regra
+ // do Pátio/Contas (atraso em dias úteis, total autorizado, saldo, peças).
+ window.sioAtrasoUteisDe=atrasoUteisDe;
+ window.sioTotalAutorizadoDe=totalDe;
+ window.sioSaldoDe=saldoDe;
+ window.sioPecasAguardadasDe=pecasAguardadasDe;
+ window.sioRetrabalhosDe=retrabalhosDe;
  window.sioResumoRecebimento=function(ini,fim){
   var iniMs=ini?new Date(ini+'T00:00:00').getTime():-Infinity;
   var fimMs=fim?new Date(fim+'T23:59:59.999').getTime():Infinity;
@@ -12374,6 +12387,7 @@ button.patio-cont.ativo span{font-weight:700}
 .fin-secao{background:#fff;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 1px 4px rgba(15,23,42,.07)}
 .fin-secao h3{margin:0 0 10px;color:#0f172a}
 .fin-linha{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #eef2f7;align-items:center}
+.fin-linha>div:first-child{min-width:0;overflow-wrap:anywhere}
 .fin-linha:last-child{border-bottom:0}.fin-linha small{color:#64748b;display:block}
 .fin-catbar{height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin:4px 0 8px}
 .fin-catbar i{display:block;height:100%;background:#2563eb}
@@ -12381,6 +12395,8 @@ button.patio-cont.ativo span{font-weight:700}
 .fin-selo.pago{background:#dcfce7;color:#166534}.fin-selo.vencido{background:#fee2e2;color:#991b1b}
 .fin-mini{border:1px solid #cbd5e1;background:#fff;border-radius:9px;padding:7px 10px;font:600 12px inherit;cursor:pointer}
 .fin-mini.pagar{background:#16a34a;color:#fff;border-color:#16a34a}
+.fin-linha-acoes{display:flex;flex-direction:column;align-items:stretch;gap:8px;flex:0 0 auto;text-align:right}
+.fin-linha-acoes .fin-mini{width:100%;min-width:104px;box-sizing:border-box;padding:9px 10px}
 .fin-vazio{color:#64748b;text-align:center;padding:22px 10px}
 .fin-form label{display:block;font:600 13px inherit;color:#334155;margin:12px 0 5px}
 .fin-form input,.fin-form select{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:11px;padding:12px;font:400 16px inherit;background:#fff}
@@ -12432,7 +12448,7 @@ button.patio-cont.ativo span{font-weight:700}
   <div class="fin-form">
    <label>Valor (R$)</label><input id="finFValor" type="text" inputmode="decimal" placeholder="0,00">
    <div class="dupla"><div><label>Data</label><input id="finFData" type="date"></div>
-   <div><label>Vencimento</label><input id="finFVenc" type="date"></div></div>
+   <div><label>Vencimento</label><input id="finFVenc" type="date" onchange="finVencMudou()"></div></div>
    <label>Fornecedor / descrição</label><input id="finFForn" type="text" placeholder="Ex.: Autopeças Silva">
    <label>Categoria</label><select id="finFCat"></select>
    <label>Situação</label><select id="finFSit"><option value="pago">Pago</option><option value="apagar">A pagar</option></select>
@@ -12569,8 +12585,8 @@ button.patio-cont.ativo span{font-weight:700}
    :(vencida?'<span class="fin-selo vencido">Vencido '+fmtData(x.vencimento)+'</span>':'<span class="fin-selo">Vence '+fmtData(x.vencimento)+'</span>');
   return '<div class="fin-linha"><div><b>'+esc(x.fornecedor||x.categoria)+'</b> '+selo
    +'<small>'+esc(x.categoria)+' · '+fmtData(x.data)+(x.recorrente?' · recorrente':'')+(x.temFoto?' · foto no aparelho':'')+'</small></div>'
-   +'<div style="text-align:right"><b>'+fmt(x.valor)+'</b><br>'
-   +(comPagar&&x.situacao==='apagar'?'<button type="button" class="fin-mini pagar" onclick="finMarcarPago(\''+x.id+'\')">Marcar pago</button> ':'')
+   +'<div class="fin-linha-acoes"><b>'+fmt(x.valor)+'</b>'
+   +(comPagar&&x.situacao==='apagar'?'<button type="button" class="fin-mini pagar" onclick="finMarcarPago(\''+x.id+'\')">Marcar pago</button>':'')
    +'<button type="button" class="fin-mini" onclick="finEditar(\''+x.id+'\')">Editar</button></div></div>';
  }
  function renderConteudo(){
@@ -12623,6 +12639,16 @@ button.patio-cont.ativo span{font-weight:700}
   el.innerHTML=html;
  }
  function render(){renderResumo();renderConteudo();}
+ // Resumo mínimo para o Painel de indicadores (mesma conta do Financeiro).
+ window.sioResumoFinanceiroMes=function(ano,mes){
+  if(!dados)carregarLocal();
+  var r=resumoMes(new Date(ano,mes,1));
+  return {lucro:r.lucro,margem:r.margem,saiu:r.saiu,entrou:r.entrou};
+ };
+ window.sioFinanceiroAtualizar=function(){
+  if(!dados)carregarLocal();
+  return sincronizarNuvem(false);
+ };
  window.abrirFinanceiro=function(){
   if(!dados)carregarLocal();
   document.getElementById('modalFinanceiro').style.display='block';
@@ -12653,6 +12679,12 @@ button.patio-cont.ativo span{font-weight:700}
   document.getElementById('finFormTitulo').textContent=titulo;
   document.getElementById('modalFinForm').style.display='block';
  }
+ // Vencimento futuro = conta a pagar (Igor, 2026-12-25): marca sozinho, visível antes de salvar.
+ // Hoje/passado não mexe na situação (conta vencida a pagar e despesa paga continuam possíveis).
+ window.finVencMudou=function(){
+  var venc=document.getElementById('finFVenc').value;
+  if(venc&&venc>hojeISO())document.getElementById('finFSit').value='apagar';
+ };
  window.finFecharForm=function(){
   document.getElementById('modalFinForm').style.display='none';
   editandoId=null;fotoPendente=null;
@@ -12708,6 +12740,7 @@ button.patio-cont.ativo span{font-weight:700}
   var forn=document.getElementById('finFForn').value.trim();
   var cat=document.getElementById('finFCat').value||'Outros';
   var sit=document.getElementById('finFSit').value==='apagar'?'apagar':'pago';
+  if(venc>hojeISO())sit='apagar'; // rede de segurança: vencimento futuro nunca salva como pago
   var rec=document.getElementById('finFRec').checked;
   if(editandoId){
    var x=dados.despesas.find(function(d){return d.id===editandoId;});
@@ -12861,13 +12894,57 @@ button.patio-cont.ativo span{font-weight:700}
    erro.textContent='A câmera direta não está disponível neste navegador. Escolha a foto da nota na galeria, no botão abaixo.';
    erro.style.display='block';return;
   }
-  navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:'environment'}},audio:false})
-  .catch(function(){return navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});})
-  .then(function(stream){
+  // Câmera normal (1x): facingMode environment sozinho abre a ultra-wide (0.5x)
+  // em alguns Android. Abre uma vez p/ ter permissão/labels, escolhe a traseira
+  // principal pelo nome e reabre nela; sem alternativa, mantém a que abriu.
+  function ehUltra(rotulo){return /ultra|0[.,]5|wide|grande[-\s]?angular/i.test(rotulo||'');}
+  function ehTraseira(rotulo){return /back|rear|traseir|environment|facing back/i.test(rotulo||'');}
+  function ehFrontal(rotulo){return /front|frontal|selfie|facing front/i.test(rotulo||'');}
+  function escolherCameraPrincipal(dispositivos){
+   var cams=(dispositivos||[]).filter(function(d){return d&&d.kind==='videoinput'&&d.deviceId;});
+   var traseiras=cams.filter(function(d){return ehTraseira(d.label)&&!ehFrontal(d.label);});
+   var candidatas=traseiras.length?traseiras:cams.filter(function(d){return !ehFrontal(d.label);});
+   if(!candidatas.length)return null;
+   var normais=candidatas.filter(function(d){return !ehUltra(d.label);});
+   var lista=normais.length?normais:candidatas;
+   // Entre as normais, prefere a que se chama principal/main; senão a primeira.
+   for(var i=0;i<lista.length;i++){if(/main|principal/i.test(lista[i].label||''))return lista[i];}
+   return lista[0];
+  }
+  function aplicarZoomUm(stream){
+   try{
+    var tr=stream.getVideoTracks&&stream.getVideoTracks()[0];
+    if(!tr||!tr.getCapabilities||!tr.applyConstraints)return;
+    var cap=tr.getCapabilities();
+    if(cap&&cap.zoom&&cap.zoom.min<=1&&cap.zoom.max>=1){
+     var p=tr.applyConstraints({advanced:[{zoom:1}]});
+     if(p&&p.catch)p.catch(function(){});
+    }
+   }catch(e){}
+  }
+  function abrirCom(stream){
    finCameraStream=stream;
+   aplicarZoomUm(stream);
    var v=document.getElementById('finCameraVideo');
    v.srcObject=stream;
    var pr=v.play();if(pr&&pr.catch)pr.catch(function(){});
+  }
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:'environment'}},audio:false})
+  .catch(function(){return navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});})
+  .then(function(stream){
+   var atual=stream.getVideoTracks&&stream.getVideoTracks()[0];
+   var rotuloAtual=atual?(atual.label||''):'';
+   if(!ehUltra(rotuloAtual)||!navigator.mediaDevices.enumerateDevices){abrirCom(stream);return null;}
+   return navigator.mediaDevices.enumerateDevices().then(function(dispositivos){
+    var escolhida=escolherCameraPrincipal(dispositivos);
+    var idAtual=atual&&atual.getSettings?atual.getSettings().deviceId:null;
+    if(!escolhida||ehUltra(escolhida.label)||escolhida.deviceId===idAtual){abrirCom(stream);return null;}
+    return navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:escolhida.deviceId}},audio:false})
+     .then(function(novo){
+      stream.getTracks().forEach(function(t){t.stop();});
+      abrirCom(novo);
+     }).catch(function(){abrirCom(stream);});
+   }).catch(function(){abrirCom(stream);});
   }).catch(function(){
    erro.textContent='Não consegui abrir a câmera traseira. Verifique a permissão da câmera ou escolha a foto da nota na galeria, no botão abaixo.';
    erro.style.display='block';
@@ -13014,6 +13091,594 @@ button.patio-cont.ativo span{font-weight:700}
   if(typeof salvarPDF==='function')salvarPDF(doc,nome);else doc.save(nome);
  };
  carregarLocal();
+})();
+</script>
+<!-- ===== Painel de indicadores (aprovado pelo Igor em 25/12/2026) =====
+     Somente leitura: calcula com dados já sincronizados (lerHistorico,
+     sioResumoRecebimento, resumo do Financeiro). Zero escrita nova. -->
+<style>
+#modalPainel{display:none;position:fixed;inset:0;z-index:1200;background:#f1f5f9;overflow:auto}
+#modalPainel .painel-card{max-width:760px;margin:0 auto;padding:16px 14px 90px;box-sizing:border-box}
+.painel-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.painel-topo h2{margin:4px 0 2px;color:#0f172a}.painel-topo p{margin:0;color:#64748b;font-size:13px}
+.painel-fechar{border:0;background:#fff;width:40px;height:40px;border-radius:12px;font-size:24px;cursor:pointer;box-shadow:0 1px 4px rgba(15,23,42,.12)}
+.painel-mes{display:flex;align-items:center;gap:8px;margin:14px 0}
+.painel-mes button{border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px 12px;cursor:pointer;font:600 14px inherit}
+.painel-mes button:disabled{opacity:.35;cursor:default}
+.painel-mes b{flex:1;text-align:center;text-transform:capitalize;color:#0f172a}
+.painel-grade{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.painel-caixa{background:#fff;border-radius:14px;padding:14px;box-shadow:0 1px 4px rgba(15,23,42,.07);box-sizing:border-box}
+.painel-caixa small{color:#64748b;display:block;font-weight:600}
+.painel-caixa b{font-size:21px;color:#0f172a;display:block;margin:3px 0 1px}
+.painel-caixa span{color:#64748b;font-size:12px}
+.painel-verde{color:#15803d!important}.painel-vermelho{color:#b91c1c!important}
+.painel-laranja{color:#c2410c!important}.painel-roxo{color:#7e22ce!important}
+.painel-alerta{display:block;width:100%;text-align:left;border-radius:14px;padding:14px;margin:10px 0;cursor:pointer;font:inherit;box-sizing:border-box}
+.painel-alerta b{display:block;font-size:16px}
+.painel-alerta span{font-size:13px;color:#64748b}
+.painel-alerta.parados{background:#fffbeb;border:1px solid #fde68a;color:#92400e}
+.painel-alerta.retrab{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}
+.painel-secao{background:#fff;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 1px 4px rgba(15,23,42,.07)}
+.painel-secao h3{margin:0 0 6px;color:#0f172a}
+.painel-secao .painel-ajuda{color:#64748b;font-size:13px;margin:0 0 8px}
+.painel-prod{padding:10px 0;border-bottom:1px solid #eef2f7}
+.painel-prod:last-child{border-bottom:0}
+.painel-prod-linha{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.painel-prod-linha b{color:#0f172a}.painel-prod-linha small{color:#64748b;display:block}
+.painel-prod-valor{font-weight:700;color:#2563eb;white-space:nowrap}
+.painel-barra{height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin:7px 0 2px}
+.painel-barra i{display:block;height:100%;background:#2563eb;border-radius:999px}
+.painel-trava{display:flex;width:100%;align-items:center;gap:12px;text-align:left;background:transparent;border:0;border-bottom:1px solid #eef2f7;padding:12px 2px;cursor:pointer;font:inherit;box-sizing:border-box}
+.painel-trava:last-child{border-bottom:0}
+.painel-ponto{width:12px;height:12px;border-radius:50%;flex:0 0 auto}
+.painel-trava b{color:#0f172a;display:block}
+.painel-trava span{color:#64748b;font-size:13px}
+.painel-vazio{color:#64748b;text-align:center;padding:20px 10px}
+@media(min-width:1024px){#modalPainel{left:280px}#modalPainel .painel-grade{grid-template-columns:repeat(3,1fr)}#modalPainel .painel-card{max-width:980px}}
+</style>
+<div id="modalPainel" role="dialog" aria-modal="true" aria-label="Painel de indicadores">
+ <div class="painel-card">
+  <div class="painel-topo"><div><h2>Painel de indicadores</h2><p>A oficina inteira numa tela, com os dados que o SIO já tem.</p></div>
+  <button type="button" class="painel-fechar" onclick="fecharPainel()" aria-label="Fechar">&times;</button></div>
+  <div class="painel-mes"><button type="button" onclick="painelMudarMes(-1)" aria-label="Mês anterior">‹</button><b id="painelMesRotulo"></b><button type="button" id="painelMesProximo" onclick="painelMudarMes(1)" aria-label="Próximo mês">›</button></div>
+  <div id="painelConteudo"></div>
+ </div>
+</div>
+<script>
+(function(){
+ var painelMesRef=new Date();
+ function painelArred(v){return Math.round((Number(v)||0)*100)/100;}
+ function painelFmt(v){return painelArred(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
+ function painelEsc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+ function painelIso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+ function painelNoMes(ms,ref){
+  if(!ms)return false;
+  var d=new Date(Number(ms));
+  return !isNaN(d.getTime())&&d.getFullYear()===ref.getFullYear()&&d.getMonth()===ref.getMonth();
+ }
+ function painelHistorico(){
+  return (typeof lerHistorico==='function')?lerHistorico().filter(function(o){return o&&!o.excluido;}):[];
+ }
+ function painelResumoReceb(ref){
+  var ini=painelIso(new Date(ref.getFullYear(),ref.getMonth(),1));
+  var fim=painelIso(new Date(ref.getFullYear(),ref.getMonth()+1,0));
+  if(typeof window.sioResumoRecebimento==='function')return window.sioResumoRecebimento(ini,fim);
+  return {recebidoPeriodo:0,aReceberHoje:0,prejuizoRetrabalhoPeriodo:0};
+ }
+ // Orçamento parado: documento ORÇAMENTO, sem aprovação registrada
+ // (aprovado/recusado), com data de mais de 3 dias atrás.
+ function painelOrcamentosParados(hist,agora){
+  var limite=(agora||Date.now())-3*24*60*60*1000;
+  return hist.filter(function(o){
+   if(o.tipoDocumento!=='ORÇAMENTO')return false;
+   if(o.aprovacaoStatus==='aprovado'||o.aprovacaoStatus==='recusado')return false;
+   if(o.perdidoEm||o.perdidoMotivo)return false;
+   if(o.lembrarEm&&Number(o.lembrarEm)>Date.now())return false;
+   var t=NaN;
+   if(o.data)t=new Date(String(o.data).slice(0,10)+'T12:00:00').getTime();
+   if(isNaN(t)&&o.atualizadoEm)t=Number(o.atualizadoEm);
+   return !isNaN(t)&&t<limite;
+  });
+ }
+ function painelEntreguesMes(hist,ref){
+  return hist.filter(function(o){
+   return o.tipoDocumento==='ORDEM DE SERVIÇO'&&o.patioStatus==='entregue'&&painelNoMes(o.patioAtualizadoEm,ref);
+  });
+ }
+ // Produtividade (decisão do Igor 25/12/2026): carros entregues por
+ // responsável + valor autorizado dividido entre os responsáveis do carro.
+ function painelProdutividade(entregues){
+  var mapa={};
+  entregues.forEach(function(o){
+   var resp=(Array.isArray(o.patioResponsaveis)?o.patioResponsaveis:[])
+    .filter(function(r){return r&&String(r.nome||'').trim();});
+   if(!resp.length)return;
+   var valor=(typeof window.sioTotalAutorizadoDe==='function')?window.sioTotalAutorizadoDe(o):painelArred(o.totalNum);
+   var parte=valor/resp.length;
+   resp.forEach(function(r){
+    var nome=String(r.nome).trim(), funcao=String(r.funcao||'').trim();
+    var chave=nome.toLowerCase()+'|'+funcao.toLowerCase();
+    if(!mapa[chave])mapa[chave]={nome:nome,funcao:funcao,carros:0,valor:0};
+    mapa[chave].carros++;
+    mapa[chave].valor=painelArred(mapa[chave].valor+parte);
+   });
+  });
+  return Object.keys(mapa).map(function(k){return mapa[k];})
+   .sort(function(a,b){return b.valor-a.valor||b.carros-a.carros;});
+ }
+ function painelRetrabalhoMes(hist,ref){
+  var ini=new Date(ref.getFullYear(),ref.getMonth(),1).getTime();
+  var fim=new Date(ref.getFullYear(),ref.getMonth()+1,1).getTime();
+  var qtd=0,prejuizo=0;
+  hist.forEach(function(o){
+   var lista=(typeof window.sioRetrabalhosDe==='function')?window.sioRetrabalhosDe(o)
+    :(Array.isArray(o.retrabalhos)?o.retrabalhos:[]);
+   lista.forEach(function(r){
+    var t=r&&r.dataRetorno?new Date(r.dataRetorno).getTime():NaN;
+    if(!isNaN(t)&&t>=ini&&t<fim){qtd++;prejuizo+=Number(r.custo)||0;}
+   });
+  });
+  return {qtd:qtd,prejuizo:painelArred(prejuizo)};
+ }
+ function painelCalcular(ref){
+  var hist=painelHistorico();
+  var receb=painelResumoReceb(ref);
+  var ant=new Date(ref.getFullYear(),ref.getMonth()-1,1);
+  var recebAnt=painelResumoReceb(ant);
+  var faturado=painelArred(receb.recebidoPeriodo);
+  var faturadoAnt=painelArred(recebAnt.recebidoPeriodo);
+  var variacao=faturadoAnt>0?Math.round((faturado-faturadoAnt)/faturadoAnt*100):null;
+  var fin=(typeof window.sioResumoFinanceiroMes==='function')
+   ?window.sioResumoFinanceiroMes(ref.getFullYear(),ref.getMonth())
+   :{lucro:0,margem:0,saiu:0};
+  var entregues=painelEntreguesMes(hist,ref);
+  var ticket=entregues.length?painelArred(faturado/entregues.length):null;
+  var patio=hist.filter(function(o){
+   return o.tipoDocumento==='ORDEM DE SERVIÇO'&&o.patioStatus&&o.patioStatus!=='entregue';
+  });
+  var atrasoDe=(typeof window.sioAtrasoUteisDe==='function')?window.sioAtrasoUteisDe:function(){return 0;};
+  var atrasados=patio.filter(function(o){return atrasoDe(o)>0;});
+  var maiorAtraso=atrasados.reduce(function(m,o){return Math.max(m,atrasoDe(o));},0);
+  var agPeca=patio.filter(function(o){return o.patioStatus==='aguardando_peca';});
+  var pecasFaltantes=agPeca.reduce(function(s,o){
+   var pecas=(typeof window.sioPecasAguardadasDe==='function')?window.sioPecasAguardadasDe(o):[];
+   return s+pecas.filter(function(x){return !x.chegou;}).length;
+  },0);
+  var prontos=patio.filter(function(o){return o.patioStatus==='pronto';});
+  var saldoProntos=prontos.reduce(function(s,o){
+   var saldo=(typeof window.sioSaldoDe==='function')?window.sioSaldoDe(o):0;
+   return s+Math.max(saldo,0);
+  },0);
+  return {
+   faturado:faturado,variacao:variacao,
+   lucro:painelArred(fin.lucro),margem:Number(fin.margem)||0,
+   ticket:ticket,entregues:entregues.length,
+   aReceber:painelArred(receb.aReceberHoje),
+   noPatio:patio.length,atrasados:atrasados.length,maiorAtraso:maiorAtraso,
+   agPeca:agPeca.length,pecasFaltantes:pecasFaltantes,
+   emServico:patio.filter(function(o){return o.patioStatus==='em_servico';}).length,
+   prontos:prontos.length,saldoProntos:painelArred(saldoProntos),
+   parados:painelOrcamentosParados(hist).length,
+   retrabalho:painelRetrabalhoMes(hist,ref),
+   produtividade:painelProdutividade(entregues)
+  };
+ }
+ function painelCaixa(rotulo,valor,sub,classe){
+  return '<div class="painel-caixa"><small>'+rotulo+'</small><b'+(classe?' class="'+classe+'"':'')+'>'+valor+'</b><span>'+sub+'</span></div>';
+ }
+ function painelRender(){
+  var ref=painelMesRef, d=painelCalcular(ref);
+  document.getElementById('painelMesRotulo').textContent=
+   ref.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+  var hoje=new Date();
+  var ehMesAtual=ref.getFullYear()===hoje.getFullYear()&&ref.getMonth()===hoje.getMonth();
+  document.getElementById('painelMesProximo').disabled=ehMesAtual;
+  var subFat=d.variacao===null?'recebido no mês'
+   :((d.variacao>=0?'▲ ':'▼ ')+Math.abs(d.variacao)+'% vs mês anterior');
+  var html='<div class="painel-grade">'
+   +painelCaixa('FATURADO',painelFmt(d.faturado),subFat,d.variacao!==null&&d.variacao<0?'painel-vermelho':'painel-verde')
+   +painelCaixa('LUCRO',painelFmt(d.lucro),'margem de '+String(d.margem).replace('.',',')+'%',d.lucro<0?'painel-vermelho':'painel-verde')
+   +painelCaixa('TICKET MÉDIO',d.ticket===null?'—':painelFmt(d.ticket),
+     d.entregues?(d.entregues+(d.entregues===1?' carro entregue':' carros entregues')):'sem entrega no mês')
+   +painelCaixa('A RECEBER',painelFmt(d.aReceber),'saldo em aberto hoje','painel-laranja')
+   +painelCaixa('NO PÁTIO',d.noPatio+(d.noPatio===1?' carro':' carros'),
+     d.atrasados?(d.atrasados+(d.atrasados===1?' atrasado':' atrasados')):'nenhum atrasado',
+     d.atrasados?'painel-vermelho':'')
+   +painelCaixa('AGUARDANDO PEÇA',d.agPeca+(d.agPeca===1?' carro':' carros'),
+     d.pecasFaltantes+(d.pecasFaltantes===1?' peça faltando':' peças faltando'),'painel-roxo')
+   +'</div>';
+  if(d.parados>0){
+   html+='<button type="button" class="painel-alerta parados" onclick="painelAbrirOrcamentos()">'
+    +'<b>'+d.parados+(d.parados===1?' orçamento parado':' orçamentos parados')+'</b>'
+    +'<span>há mais de 3 dias sem aprovação — tocar para abrir a lista e cobrar</span></button>';
+  }
+  if(d.retrabalho.qtd>0){
+   html+='<div class="painel-alerta retrab"><b>Retrabalho no mês: '+d.retrabalho.qtd+'</b>'
+    +'<span>prejuízo de '+painelFmt(d.retrabalho.prejuizo)+' (custo do que foi refeito)</span></div>';
+  }
+  html+='<div class="painel-secao"><h3>Produtividade</h3>'
+   +'<p class="painel-ajuda">Carros entregues no mês por responsável; o valor autorizado do carro é dividido entre os responsáveis dele.</p>';
+  if(d.produtividade.length){
+   var maior=d.produtividade[0].valor||1;
+   html+=d.produtividade.map(function(p){
+    var pct=Math.max(2,Math.round(p.valor/maior*100));
+    return '<div class="painel-prod"><div class="painel-prod-linha"><div><b>'+painelEsc(p.nome)
+     +(p.funcao?' · '+painelEsc(p.funcao):'')+'</b><small>'+p.carros+(p.carros===1?' carro entregue':' carros entregues')
+     +'</small></div><span class="painel-prod-valor">'+painelFmt(p.valor)+'</span></div>'
+     +'<div class="painel-barra"><i style="width:'+pct+'%"></i></div></div>';
+   }).join('');
+  }else{
+   html+='<div class="painel-vazio">Nenhum carro entregue com responsáveis marcados neste mês.<br>Marque os responsáveis no Pátio e eles aparecem aqui.</div>';
+  }
+  html+='</div>';
+  function trava(cor,titulo,sub,acao){
+   return '<button type="button" class="painel-trava" onclick="'+acao+'">'
+    +'<span class="painel-ponto" style="background:'+cor+'"></span>'
+    +'<span><b>'+titulo+'</b><span>'+sub+'</span></span></button>';
+  }
+  html+='<div class="painel-secao"><h3>Onde está travando</h3>'
+   +trava('#d97706','Aguardando aprovação',d.parados+(d.parados===1?' orçamento parado há +3 dias':' orçamentos parados há +3 dias'),'painelAbrirOrcamentos()')
+   +trava('#7e22ce','Aguardando peça',d.agPeca+(d.agPeca===1?' carro':' carros')+' · '+d.pecasFaltantes+(d.pecasFaltantes===1?' peça faltando':' peças faltando'),'painelAbrirPatio(\'aguardando_peca\')')
+   +trava('#2563eb','Em serviço',d.emServico+(d.emServico===1?' carro':' carros'),'painelAbrirPatio(\'em_servico\')')
+   +trava('#16a34a','Pronto para entregar',d.prontos+(d.prontos===1?' carro':' carros')+' · '+painelFmt(d.saldoProntos)+' a receber','painelAbrirPatio(\'pronto\')')
+   +trava('#dc2626','Atrasados',d.atrasados+(d.atrasados===1?' carro':' carros')
+     +(d.maiorAtraso?(' · maior atraso: '+d.maiorAtraso+(d.maiorAtraso===1?' dia útil':' dias úteis')):''),'painelAbrirPatio(\'atrasados\')')
+   +'</div>';
+  document.getElementById('painelConteudo').innerHTML=html;
+ }
+ window.abrirPainel=function(){
+  painelMesRef=new Date();
+  document.getElementById('modalPainel').style.display='block';
+  painelRender();
+  if(typeof window.sioFinanceiroAtualizar==='function'){
+   window.sioFinanceiroAtualizar().then(function(){
+    if(document.getElementById('modalPainel').style.display==='block')painelRender();
+   }).catch(function(){});
+  }
+ };
+ window.fecharPainel=function(){document.getElementById('modalPainel').style.display='none';};
+ window.painelMudarMes=function(n){
+  var novo=new Date(painelMesRef.getFullYear(),painelMesRef.getMonth()+n,1);
+  var hoje=new Date();
+  if(novo.getFullYear()>hoje.getFullYear()
+   ||(novo.getFullYear()===hoje.getFullYear()&&novo.getMonth()>hoje.getMonth()))return;
+  painelMesRef=novo;painelRender();
+ };
+ window.painelAbrirPatio=function(filtro){
+  fecharPainel();
+  if(typeof window.patioFiltrar==='function')window.patioFiltrar(filtro);
+  else if(typeof window.abrirPatio==='function')window.abrirPatio();
+ };
+ window.painelAbrirOrcamentos=function(){
+  fecharPainel();
+  if(typeof abrirPendentes==='function')abrirPendentes();
+  else if(typeof abrirHistorico==='function')abrirHistorico();
+ };
+ // Exposto só para teste da lógica de cálculo.
+ window._painelTeste={calcular:painelCalcular,parados:painelOrcamentosParados,
+  produtividade:painelProdutividade,entreguesMes:painelEntreguesMes};
+})();
+</script>
+<!-- ===== Fase 3: Orçamentos pendentes (aprovado pelo Igor em 25/12/2026) =====
+     Orçamento enviado sem resposta não fica esquecido: lista do mais antigo,
+     cobrança no WhatsApp com mensagem pronta, desfechos (pediu prazo /
+     perdido com motivo) e resultado do mês. Campos novos pequenos no
+     orçamento: cobradoEm, lembrarEm, perdidoMotivo, perdidoEm (preservados
+     em coletarDadosOrcamento; null quando vazios, nunca undefined). -->
+<style>
+#modalPendentes{display:none;position:fixed;inset:0;z-index:1200;background:#f1f5f9;overflow:auto}
+#modalPendentes .pend-card{max-width:760px;margin:0 auto;padding:16px 14px 90px;box-sizing:border-box}
+.pend-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.pend-topo h2{margin:4px 0 2px;color:#0f172a}.pend-topo p{margin:0;color:#64748b;font-size:13px}
+.pend-fechar{border:0;background:#fff;width:40px;height:40px;border-radius:12px;font-size:24px;cursor:pointer;box-shadow:0 1px 4px rgba(15,23,42,.12)}
+.pend-total{background:#fffbeb;border:1px solid #fde68a;border-radius:14px;padding:14px;margin:14px 0;color:#92400e}
+.pend-total b{display:block;font-size:20px}.pend-total span{font-size:13px;color:#64748b}
+.pend-item{background:#fff;border-radius:16px;padding:14px;margin:10px 0;box-shadow:0 1px 4px rgba(15,23,42,.07)}
+.pend-item-linha{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.pend-item b{color:#0f172a}.pend-item .pend-sub{color:#64748b;font-size:13px;display:block;margin-top:2px}
+.pend-valor{font-weight:700;color:#2563eb;white-space:nowrap}
+.pend-selo{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;margin-top:6px}
+.pend-selo.hoje{background:#dcfce7;color:#15803d}
+.pend-selo.ontem{background:#e2e8f0;color:#475569}
+.pend-selo.laranja{background:#ffedd5;color:#c2410c}
+.pend-selo.vermelho{background:#fee2e2;color:#b91c1c}
+.pend-selo.cobrado{background:#dbeafe;color:#1d4ed8;margin-left:6px}
+.pend-acoes{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.pend-btn{border:0;border-radius:12px;padding:11px 16px;cursor:pointer;font:600 14px inherit}
+.pend-btn.cobrar{background:#16a34a;color:#fff;flex:1}
+.pend-btn.abrir{background:#eff6ff;color:#1d4ed8}
+.pend-btn.perdido{background:#fff;color:#b91c1c;border:1px solid #fecaca}
+.pend-btn.prazo{background:#fff7ed;color:#c2410c;border:1px solid #fed7aa}
+.pend-btn.fechar{background:#f1f5f9;color:#475569}
+.pend-form{margin-top:12px;border-top:1px solid #eef2f7;padding-top:12px}
+.pend-form label{color:#475569;font-size:13px;font-weight:600;display:block;margin-bottom:6px}
+.pend-form textarea{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:12px;padding:10px;font:inherit;min-height:96px}
+.pend-form input[type=text]{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:12px;padding:10px;font:inherit;margin-top:8px}
+.pend-motivos{display:flex;flex-wrap:wrap;gap:8px}
+.pend-motivo{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:9px 14px;cursor:pointer;font:600 13px inherit;color:#334155}
+.pend-motivo.sel{background:#2563eb;border-color:#2563eb;color:#fff}
+.pend-secao{background:#fff;border-radius:16px;padding:16px;margin:14px 0;box-shadow:0 1px 4px rgba(15,23,42,.07)}
+.pend-secao h3{margin:0 0 6px;color:#0f172a}
+.pend-secao .pend-ajuda{color:#64748b;font-size:13px;margin:0 0 8px}
+.pend-barra{height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin:8px 0}
+.pend-barra i{display:block;height:100%;background:#2563eb;border-radius:999px}
+.pend-linha{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #eef2f7;color:#334155}
+.pend-linha:last-child{border-bottom:0}.pend-linha b{color:#b91c1c}
+.pend-vazio{color:#64748b;text-align:center;padding:26px 10px;background:#fff;border-radius:16px;margin:10px 0}
+@media(min-width:1024px){#modalPendentes{left:280px}#modalPendentes .pend-card{max-width:980px}}
+</style>
+<div id="modalPendentes" role="dialog" aria-modal="true" aria-label="Orçamentos pendentes">
+ <div class="pend-card">
+  <div class="pend-topo"><div><h2>Orçamentos pendentes</h2><p>Enviados e ainda sem resposta — do mais antigo pro mais novo.</p></div>
+  <button type="button" class="pend-fechar" onclick="fecharPendentes()" aria-label="Fechar">&times;</button></div>
+  <div id="pendConteudo"></div>
+ </div>
+</div>
+<script>
+(function(){
+ var pendAberto=null;      // id com formulário de cobrança aberto
+ var pendPerdidoAberto=null; // id com formulário de perdido aberto
+ var pendDesfecho=null;    // id aguardando desfecho após cobrar
+ var pendMotivoSel='';
+ function pendArred(v){return Math.round((Number(v)||0)*100)/100;}
+ function pendFmt(v){return pendArred(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
+ function pendEsc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+ function pendHistorico(){
+  return (typeof lerHistorico==='function')?lerHistorico().filter(function(o){return o&&!o.excluido;}):[];
+ }
+ function pendDataDoc(o){
+  if(o&&o.data){
+   var t=new Date(String(o.data).slice(0,10)+'T12:00:00').getTime();
+   if(!isNaN(t))return t;
+  }
+  return (o&&o.atualizadoEm)?Number(o.atualizadoEm):NaN;
+ }
+ function pendDiasEspera(o,agora){
+  var t=pendDataDoc(o);
+  if(isNaN(t))return 0;
+  var d0=new Date(t);d0.setHours(0,0,0,0);
+  var d1=new Date(agora||Date.now());d1.setHours(0,0,0,0);
+  return Math.max(0,Math.round((d1-d0)/86400000));
+ }
+ function pendSelo(o,agora){
+  var dias=pendDiasEspera(o,agora);
+  if(dias===0)return {dias:dias,classe:'hoje',texto:'enviado hoje'};
+  if(dias===1)return {dias:dias,classe:'ontem',texto:'enviado ontem'};
+  return {dias:dias,classe:dias>=5?'vermelho':(dias>=3?'laranja':'ontem'),
+   texto:'enviado há '+dias+' dias'};
+ }
+ // Pendente: orçamento sem aprovação registrada (aprovado/recusado),
+ // não perdido, e sem lembrete futuro (lembrarEm <= agora).
+ function pendEhPendente(o,agora){
+  if(!o||o.tipoDocumento!=='ORÇAMENTO')return false;
+  if(o.aprovacaoStatus==='aprovado'||o.aprovacaoStatus==='recusado')return false;
+  if(o.perdidoEm||o.perdidoMotivo)return false;
+  if(o.lembrarEm&&Number(o.lembrarEm)>(agora||Date.now()))return false;
+  return true;
+ }
+ function pendLista(hist,agora){
+  return hist.filter(function(o){return pendEhPendente(o,agora);})
+   .sort(function(a,b){
+    var ta=pendDataDoc(a),tb=pendDataDoc(b);
+    if(isNaN(ta))ta=Infinity; if(isNaN(tb))tb=Infinity;
+    return ta-tb;
+   });
+ }
+ // Resultado do mês corrente.
+ // Conversão: documentos com data do orçamento no mês (ainda orçamento
+ // ou já virados OS — o documento é o mesmo, a data fica) que hoje são
+ // OS ou têm aprovação registrada, divididos pelo total desses
+ // documentos. Perdidos entram no total e aparecem por motivo.
+ // Tempo médio de resposta: aprovacaoEnviadaEm -> aprovacaoRespondidaEm
+ // das respostas registradas no mês (só a rodada principal).
+ function pendResultadoMes(hist,ref){
+  ref=ref||new Date();
+  var doMes=hist.filter(function(o){
+   var t=pendDataDoc(o);
+   if(isNaN(t))return false;
+   var d=new Date(t);
+   return d.getFullYear()===ref.getFullYear()&&d.getMonth()===ref.getMonth();
+  });
+  var convertidos=doMes.filter(function(o){
+   return o.tipoDocumento==='ORDEM DE SERVIÇO'||o.aprovacaoStatus==='aprovado';
+  }).length;
+  var motivos={};
+  hist.forEach(function(o){
+   if(!o.perdidoEm)return;
+   var d=new Date(Number(o.perdidoEm));
+   if(d.getFullYear()!==ref.getFullYear()||d.getMonth()!==ref.getMonth())return;
+   var m=String(o.perdidoMotivo||'Outro').trim()||'Outro';
+   motivos[m]=(motivos[m]||0)+1;
+  });
+  var tempos=[];
+  hist.forEach(function(o){
+   if(o.aprovacaoEnviadaEm&&o.aprovacaoRespondidaEm){
+    var resp=new Date(Number(o.aprovacaoRespondidaEm));
+    if(resp.getFullYear()===ref.getFullYear()&&resp.getMonth()===ref.getMonth()){
+     var diff=Number(o.aprovacaoRespondidaEm)-Number(o.aprovacaoEnviadaEm);
+     if(diff>=0)tempos.push(diff);
+    }
+   }
+  });
+  var tempoMedioDias=tempos.length
+   ?Math.round((tempos.reduce(function(s,x){return s+x;},0)/tempos.length)/86400000*10)/10
+   :null;
+  return {total:doMes.length,convertidos:convertidos,
+   conversao:doMes.length?Math.round(convertidos/doMes.length*100):null,
+   motivos:motivos,tempoMedioDias:tempoMedioDias,respostas:tempos.length};
+ }
+ function pendSalvar(o){
+  o.atualizadoEm=Date.now();
+  var hist=lerHistorico();
+  var i=hist.findIndex(function(x){return x&&x.id==o.id;});
+  if(i>=0)hist[i]=o;else hist.push(o);
+  salvarHistorico(hist);
+  if(window.usuarioFirebaseId&&window.firebaseDb&&typeof agendarEnvioOrcamentoNuvem==='function')agendarEnvioOrcamentoNuvem(o,false);
+  if(typeof atualizarBadgePendentes==='function')atualizarBadgePendentes();
+ }
+ function pendPorId(id){
+  return pendHistorico().find(function(o){return String(o.id)===String(id);})||null;
+ }
+ function pendMensagem(o){
+  var cfg=(typeof obterConfig==='function')?obterConfig():{};
+  var nome=String(o.cliente||'').trim().split(/\s+/)[0]||'';
+  var nomeFmt=nome?(nome.charAt(0).toUpperCase()+nome.slice(1).toLowerCase()):'';
+  return 'Olá'+(nomeFmt?', '+nomeFmt:'')+'! Aqui é da '+(cfg.nome||'oficina')
+   +'. Você viu o orçamento do '+(o.veiculo||'veículo')+', de '+pendFmt(o.totalNum)
+   +'? Quer que eu reserve a vaga pra essa semana?';
+ }
+ function pendCard(o){
+  var selo=pendSelo(o);
+  var titulo=pendEsc(o.veiculo||'Veículo')+(o.cliente?' · '+pendEsc(o.cliente):'');
+  var sub=[o.placa?pendEsc(o.placa):'',o.telefone?pendEsc(o.telefone):'']
+   .filter(Boolean).join(' · ');
+  var html='<div class="pend-item"><div class="pend-item-linha"><div><b>'+titulo+'</b>'
+   +(sub?'<span class="pend-sub">'+sub+'</span>':'')
+   +'<span class="pend-selo '+selo.classe+'">'+selo.texto+'</span>';
+  if(o.cobradoEm){
+   var dc=pendDiasEspera({data:new Date(Number(o.cobradoEm)).toISOString().slice(0,10)});
+   html+='<span class="pend-selo cobrado">cobrado '+(dc===0?'hoje':(dc===1?'ontem':'há '+dc+' dias'))+'</span>';
+  }
+  html+='</div><span class="pend-valor">'+pendFmt(o.totalNum)+'</span></div>';
+  if(pendDesfecho===String(o.id)){
+   html+='<div class="pend-form"><label>Cobrança enviada. E aí, o que aconteceu?</label>'
+    +'<div class="pend-acoes">'
+    +'<button type="button" class="pend-btn prazo" onclick="pendPediuPrazo(\''+o.id+'\')">Pediu prazo (lembrar em 3 dias)</button>'
+    +'<button type="button" class="pend-btn perdido" onclick="pendAbrirPerdido(\''+o.id+'\')">Não vai fazer</button>'
+    +'<button type="button" class="pend-btn fechar" onclick="pendFecharDesfecho()">Fechar</button>'
+    +'</div></div>';
+  }else if(pendAberto===String(o.id)){
+   html+='<div class="pend-form"><label>Mensagem de cobrança (pode editar)</label>'
+    +'<textarea id="pendMsg-'+o.id+'">'+pendEsc(pendMensagem(o))+'</textarea>'
+    +'<div class="pend-acoes">'
+    +'<button type="button" class="pend-btn cobrar" onclick="pendEnviarCobranca(\''+o.id+'\')">Enviar no WhatsApp</button>'
+    +'<button type="button" class="pend-btn fechar" onclick="pendFecharForm()">Cancelar</button>'
+    +'</div></div>';
+  }else if(pendPerdidoAberto===String(o.id)){
+   var motivos=['Achou caro','Fez em outro lugar','Sem resposta','Outro'];
+   html+='<div class="pend-form"><label>Por que não vai fazer?</label><div class="pend-motivos">'
+    +motivos.map(function(m){
+      return '<button type="button" class="pend-motivo'+(pendMotivoSel===m?' sel':'')
+       +'" onclick="pendEscolherMotivo(\''+m+'\')">'+m+'</button>';
+     }).join('')
+    +'</div>'
+    +(pendMotivoSel==='Outro'?'<input type="text" id="pendMotivoOutro-'+o.id+'" placeholder="Motivo (opcional)">':'')
+    +'<div class="pend-acoes">'
+    +'<button type="button" class="pend-btn perdido" onclick="pendConfirmarPerdido(\''+o.id+'\')">Confirmar perdido</button>'
+    +'<button type="button" class="pend-btn fechar" onclick="pendFecharForm()">Cancelar</button>'
+    +'</div></div>';
+  }else{
+   html+='<div class="pend-acoes">'
+    +'<button type="button" class="pend-btn cobrar" onclick="pendAbrirCobranca(\''+o.id+'\')">Cobrar</button>'
+    +'<button type="button" class="pend-btn abrir" onclick="pendAbrirOrcamento(\''+o.id+'\')">Abrir</button>'
+    +'<button type="button" class="pend-btn perdido" onclick="pendAbrirPerdido(\''+o.id+'\')">Perdido</button>'
+    +'</div>';
+  }
+  return html+'</div>';
+ }
+ function pendRender(){
+  var hist=pendHistorico();
+  var lista=pendLista(hist);
+  var total=lista.reduce(function(s,o){return s+(Number(o.totalNum)||0);},0);
+  var html='<div class="pend-total"><b>'+pendFmt(total)+' aguardando resposta</b>'
+   +'<span>'+lista.length+(lista.length===1?' orçamento pendente':' orçamentos pendentes')+'</span></div>';
+  if(lista.length){
+   html+=lista.map(pendCard).join('');
+  }else{
+   html+='<div class="pend-vazio">Nenhum orçamento pendente.<br>Orçamento enviado sem resposta aparece aqui pra cobrar.</div>';
+  }
+  var r=pendResultadoMes(hist);
+  html+='<div class="pend-secao"><h3>Resultado do mês</h3>';
+  if(r.total){
+   html+='<p class="pend-ajuda">Conversão: '+r.convertidos+' de '+r.total
+    +(r.total===1?' orçamento virou OS/aprovado':' orçamentos viraram OS/aprovados')
+    +' ('+r.conversao+'%).</p>'
+    +'<div class="pend-barra"><i style="width:'+r.conversao+'%"></i></div>';
+  }else{
+   html+='<p class="pend-ajuda">Nenhum orçamento criado neste mês ainda.</p>';
+  }
+  var chaves=Object.keys(r.motivos).sort(function(a,b){return r.motivos[b]-r.motivos[a];});
+  if(chaves.length){
+   html+='<p class="pend-ajuda" style="margin-top:10px">Perdidos no mês, por motivo:</p>'
+    +chaves.map(function(m){
+      return '<div class="pend-linha"><span>'+pendEsc(m)+'</span><b>'+r.motivos[m]+'</b></div>';
+     }).join('');
+  }
+  if(r.tempoMedioDias!==null){
+   html+='<div class="pend-linha"><span>Tempo médio de resposta do cliente</span><b style="color:#92400e">'
+    +String(r.tempoMedioDias).replace('.',',')+(r.tempoMedioDias===1?' dia':' dias')+'</b></div>';
+  }
+  html+='</div>';
+  document.getElementById('pendConteudo').innerHTML=html;
+  if(typeof atualizarBadgePendentes==='function')atualizarBadgePendentes();
+ }
+ window.abrirPendentes=function(){
+  pendAberto=null;pendPerdidoAberto=null;pendDesfecho=null;pendMotivoSel='';
+  document.getElementById('modalPendentes').style.display='block';
+  pendRender();
+ };
+ window.fecharPendentes=function(){document.getElementById('modalPendentes').style.display='none';};
+ window.atualizarBadgePendentes=function(){
+  var b=document.getElementById('badgePendentes');if(!b)return;
+  var n=pendLista(pendHistorico()).length;
+  b.textContent=n>99?'99+':String(n);
+  b.style.display=n?'block':'none';
+ };
+ window.pendAbrirCobranca=function(id){pendAberto=String(id);pendPerdidoAberto=null;pendDesfecho=null;pendRender();};
+ window.pendAbrirPerdido=function(id){pendPerdidoAberto=String(id);pendAberto=null;pendDesfecho=null;pendMotivoSel='';pendRender();};
+ window.pendFecharForm=function(){pendAberto=null;pendPerdidoAberto=null;pendMotivoSel='';pendRender();};
+ window.pendFecharDesfecho=function(){pendDesfecho=null;pendRender();};
+ window.pendEscolherMotivo=function(m){pendMotivoSel=m;pendRender();};
+ window.pendAbrirOrcamento=function(id){
+  fecharPendentes();
+  if(typeof carregarOrcamento==='function')carregarOrcamento(isNaN(Number(id))?id:Number(id));
+ };
+ window.pendEnviarCobranca=function(id){
+  var o=pendPorId(id);if(!o)return;
+  var tel=String(o.telefone||'').replace(/\D/g,'');
+  if(tel.length!==11){
+   alert('Telefone do cliente em branco ou incompleto. Complete o telefone no orçamento (DDD + número) para cobrar no WhatsApp.');
+   return;
+  }
+  var campo=document.getElementById('pendMsg-'+id);
+  var msg=campo?campo.value.trim():pendMensagem(o);
+  if(!msg){alert('A mensagem está vazia.');return;}
+  o.cobradoEm=Date.now();
+  pendSalvar(o);
+  window.open('https://wa.me/55'+tel+'?text='+encodeURIComponent(msg),'_blank');
+  pendAberto=null;pendDesfecho=String(id);
+  pendRender();
+ };
+ window.pendPediuPrazo=function(id){
+  var o=pendPorId(id);if(!o)return;
+  o.lembrarEm=Date.now()+3*24*60*60*1000;
+  pendSalvar(o);
+  pendDesfecho=null;
+  pendRender();
+ };
+ window.pendConfirmarPerdido=function(id){
+  var o=pendPorId(id);if(!o)return;
+  if(!pendMotivoSel){alert('Escolha o motivo.');return;}
+  var motivo=pendMotivoSel;
+  if(motivo==='Outro'){
+   var campo=document.getElementById('pendMotivoOutro-'+id);
+   var texto=campo?campo.value.trim():'';
+   if(texto)motivo='Outro: '+texto;
+  }
+  if(!confirm('Marcar o orçamento do '+(o.veiculo||'veículo')+' como perdido ('+motivo+')? Ele sai da lista de pendentes.'))return;
+  o.perdidoMotivo=motivo;
+  o.perdidoEm=Date.now();
+  o.lembrarEm=null;
+  pendSalvar(o);
+  pendPerdidoAberto=null;pendDesfecho=null;pendMotivoSel='';
+  pendRender();
+ };
+ // Badge já na abertura do app (menu mostra a quantidade).
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){atualizarBadgePendentes();});
+ else atualizarBadgePendentes();
+ // Exposto só para teste da lógica.
+ window._pendTeste={lista:pendLista,ehPendente:pendEhPendente,selo:pendSelo,
+  diasEspera:pendDiasEspera,resultadoMes:pendResultadoMes,mensagem:pendMensagem};
 })();
 </script>
 </body>
