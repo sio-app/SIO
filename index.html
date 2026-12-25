@@ -12342,8 +12342,8 @@ button.patio-cont.ativo span{font-weight:700}
 .fin-acoes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
 .fin-btn{border:0;border-radius:14px;padding:16px 10px;font:700 15px inherit;cursor:pointer;background:#2563eb;color:#fff}
 .fin-btn.sec{background:#fff;color:#2563eb;border:2px solid #2563eb}
-.fin-abas{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0 10px}
-.fin-aba{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:10px 2px;font:600 12px inherit;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fin-abas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:14px 0 10px}
+.fin-aba{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:9px 1px;font:600 clamp(10px,3vw,12px) inherit;letter-spacing:-.02em;cursor:pointer;white-space:nowrap;overflow:visible}
 .fin-aba.ativa{background:#2563eb;color:#fff;border-color:#2563eb}
 .fin-secao{background:#fff;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 1px 4px rgba(15,23,42,.07)}
 .fin-secao h3{margin:0 0 10px;color:#0f172a}
@@ -12373,6 +12373,13 @@ button.patio-cont.ativo span{font-weight:700}
 #finSecIndicadores .painel-card{padding:0;max-width:none}
 #finSecReceber .patio-card{max-width:none}
 #finSecFaturamento .modal-content{margin:0;max-width:none;width:auto}
+/* Embutido no Financeiro: fechar só pelo X do Financeiro; cabeçalho interno compacto */
+#finSecIndicadores .painel-fechar,#finSecReceber .patio-fechar,#finSecFaturamento .modal-head .close{display:none}
+#finSecIndicadores .painel-topo h2,#finSecReceber .patio-topo h2{font-size:19px;margin:2px 0 0}
+#finSecIndicadores .painel-topo p,#finSecReceber .patio-topo p{display:none}
+#finSecFaturamento .modal-head{margin-bottom:10px}
+#finSecFaturamento .modal-head h2{font-size:19px}
+#finSecFaturamento .modal-head h2 svg{width:26px;height:26px}
 .fin-alerta-venc{display:block;width:100%;text-align:left;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:14px;padding:14px;margin:12px 0;cursor:pointer;font:inherit;box-sizing:border-box}
 </style>
 <div id="modalFinanceiro" role="dialog" aria-modal="true" aria-label="Financeiro">
