@@ -249,7 +249,7 @@
         // Libera a vaga deste aparelho (chamado ao clicar em Sair)
         window.liberarDispositivoAtual = async function() {
             const uid = window.usuarioFirebaseId;
-            if (!uid) return;
+            if (!uid || window.perfilSio === 'orcamentista') return;
             window.saindoVoluntario = true;
             window.encerrarMonitorDispositivo();
             await deleteDoc(doc(db, "oficinas", uid, "dispositivos", obterIdDispositivo()));
@@ -480,32 +480,108 @@
             }
         }
 
-        // Monitor de autenticação e inadimplência
+        // Chave do convite por e-mail (mesma regra no painel): minúsculas,
+        // tudo que não é letra/número vira '_'.
+        window.sioEmailChave = function(email) {
+            return String(email || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+        };
+
+        // Monitor de autenticação e inadimplência.
+        // Perfil: quem tem documento em oficinas/{uid} é o ADMINISTRADOR da
+        // oficina (contas atuais, nada muda). Quem não tem pode ser
+        // ORÇAMENTISTA vinculado: acessos/{uid} ativo aponta a oficina do
+        // dono, e os dados são lidos/gravados nela (usuarioFirebaseId vira o
+        // uid da oficina; usuarioAuthId guarda o login da pessoa).
         onAuthStateChanged(auth, async (user) => {
             const telaLogin = document.getElementById('telaLoginFirebase');
             if (user) {
-                window.usuarioFirebaseId = user.uid;
+                window.usuarioAuthId = user.uid;
+                window.perfilSio = 'administrador';
+                window.nomeUsuarioSio = '';
+                let oficinaUid = user.uid;
                 let dadosLicenca = null;
                 try {
-                    const docRef = doc(db, "oficinas", user.uid);
-                    const docSnap = await getDoc(docRef);
-
+                    const docSnap = await getDoc(doc(db, "oficinas", user.uid));
                     if (docSnap.exists()) {
-                        const dados = docSnap.data();
-                        dadosLicenca = dados;
-                        if (dados.ativo === false) {
-                            alert("Acesso suspenso por falta de pagamento. Entre em contato com o suporte.");
-                            signOut(auth);
-                            telaLogin.style.display = 'flex';
-                            return;
+                        dadosLicenca = docSnap.data();
+                    } else {
+                        // Sem oficina própria: procura vínculo de orçamentista
+                        const acessoSnap = await getDoc(doc(db, "acessos", user.uid));
+                        if (acessoSnap.exists()) {
+                            const acesso = acessoSnap.data() || {};
+                            if (acesso.perfil === 'orcamentista' && acesso.status === 'ativo' && acesso.oficinaUid) {
+                                oficinaUid = String(acesso.oficinaUid);
+                                window.perfilSio = 'orcamentista';
+                                window.nomeUsuarioSio = String(acesso.nome || '');
+                                const oficinaSnap = await getDoc(doc(db, "oficinas", oficinaUid));
+                                if (oficinaSnap.exists()) dadosLicenca = oficinaSnap.data();
+                            } else if (acesso.status === 'aguardando_ativacao') {
+                                alert("Seu acesso de orçamentista foi registrado e está aguardando a ativação. Assim que for liberado, entre novamente.");
+                                signOut(auth);
+                                telaLogin.style.display = 'flex';
+                                return;
+                            } else {
+                                alert("Seu acesso de orçamentista está desativado. Fale com o dono da oficina.");
+                                signOut(auth);
+                                telaLogin.style.display = 'flex';
+                                return;
+                            }
+                        } else if (user.email) {
+                            // Primeiro acesso: existe convite do dono para este e-mail?
+                            // Convite inexistente volta como permission-denied nas
+                            // regras: tratar como "sem convite", sem derrubar o login.
+                            const chaveConvite = window.sioEmailChave(user.email);
+                            let conviteSnap = null;
+                            try { conviteSnap = await getDoc(doc(db, "convites", chaveConvite)); }
+                            catch (eConvite) { conviteSnap = null; }
+                            let primeiroAcesso = '';
+                            try { primeiroAcesso = localStorage.getItem('sio_primeiro_acesso_funcionario') || ''; } catch (e) {}
+                            if ((!conviteSnap || !conviteSnap.exists())
+                                && primeiroAcesso === String(user.email).toLowerCase()) {
+                                try { localStorage.removeItem('sio_primeiro_acesso_funcionario'); } catch (e) {}
+                                alert("Não encontramos convite de orçamentista para este e-mail. Confira se o dono da oficina convidou exatamente este e-mail e tente novamente.");
+                                signOut(auth);
+                                telaLogin.style.display = 'flex';
+                                return;
+                            }
+                            if (conviteSnap && conviteSnap.exists()) {
+                                const convite = conviteSnap.data() || {};
+                                if (convite.status === 'pendente' && convite.oficinaUid
+                                    && String(convite.email || '').toLowerCase() === String(user.email).toLowerCase()) {
+                                    await setDoc(doc(db, "acessos", user.uid), {
+                                        oficinaUid: String(convite.oficinaUid),
+                                        nome: String(convite.nome || ''),
+                                        email: String(user.email),
+                                        perfil: 'orcamentista',
+                                        status: 'aguardando_ativacao',
+                                        conviteId: chaveConvite,
+                                        criadoEm: Date.now(),
+                                        atualizadoEm: Date.now()
+                                    });
+                                    alert("Convite reconhecido! Seu acesso de orçamentista foi registrado e aguarda a ativação. Assim que for liberado, entre novamente.");
+                                    signOut(auth);
+                                    telaLogin.style.display = 'flex';
+                                    return;
+                                }
+                            }
                         }
+                    }
+                    if (dadosLicenca && dadosLicenca.ativo === false) {
+                        alert("Acesso suspenso por falta de pagamento. Entre em contato com o suporte.");
+                        signOut(auth);
+                        telaLogin.style.display = 'flex';
+                        return;
                     }
                 } catch(e) {
                     console.error("Erro ao validar licença:", e);
                 }
-                if (dadosLicenca) {
+                window.usuarioFirebaseId = oficinaUid;
+                window.oficinaUidSio = oficinaUid;
+                // Limite de aparelhos vale para o administrador; o acesso do
+                // orçamentista já é pago à parte e não ocupa vaga do dono.
+                if (dadosLicenca && window.perfilSio !== 'orcamentista') {
                     const limiteAparelhos = Math.max(1, Number(dadosLicenca.limiteUsuarios) || 1);
-                    let resultadoAparelho = await verificarLimiteDispositivos(user.uid, limiteAparelhos, false);
+                    let resultadoAparelho = await verificarLimiteDispositivos(oficinaUid, limiteAparelhos, false);
                     if (resultadoAparelho === "limite") {
                         const entrarMesmoAssim = confirm("O limite de aparelhos (" + limiteAparelhos + ") foi atingido.\n\nDeseja fazer o login mesmo assim? Se continuar, o aparelho que está logado há mais tempo será desconectado.");
                         if (!entrarMesmoAssim) {
@@ -513,23 +589,28 @@
                             telaLogin.style.display = 'flex';
                             return;
                         }
-                        resultadoAparelho = await verificarLimiteDispositivos(user.uid, limiteAparelhos, true);
+                        resultadoAparelho = await verificarLimiteDispositivos(oficinaUid, limiteAparelhos, true);
                     }
-                    if (resultadoAparelho === "ok") iniciarMonitorDispositivo(user.uid);
+                    if (resultadoAparelho === "ok") iniciarMonitorDispositivo(oficinaUid);
                 }
-                await sincronizarOrcamentosDaNuvem(user.uid);
-                await sincronizarConfigDaNuvem(user.uid);
-                await sincronizarClientesDaNuvem(user.uid);
-                await sincronizarAutopecasDaNuvem(user.uid);
-                await sincronizarMaoDeObraDaNuvem(user.uid);
+                await sincronizarOrcamentosDaNuvem(oficinaUid);
+                if (window.varrerFotosTempChecklist) window.varrerFotosTempChecklist();
+                await sincronizarConfigDaNuvem(oficinaUid);
+                await sincronizarClientesDaNuvem(oficinaUid);
+                await sincronizarAutopecasDaNuvem(oficinaUid);
+                await sincronizarMaoDeObraDaNuvem(oficinaUid);
                 telaLogin.style.display = 'none';
                 if (window.aoMudarUsuario) window.aoMudarUsuario();
                 mostrarAvisoVencimento(dadosLicenca);
                 iniciarMonitorNotificacoes();
-                iniciarMonitorAgenda(user.uid);
+                iniciarMonitorAgenda(oficinaUid);
                 iniciarMonitorChatSio();
             } else {
                 window.usuarioFirebaseId = null;
+                window.usuarioAuthId = null;
+                window.oficinaUidSio = null;
+                window.perfilSio = null;
+                window.nomeUsuarioSio = '';
                 window.encerrarMonitorDispositivo();
                 window.pararMonitorNotificacoes();
                 window.pararMonitorAgenda();
@@ -2267,6 +2348,10 @@ body.sio-menu-aberto{overflow:hidden}
         <div class="login-esqueci">
             <button type="button" onclick="esqueciMinhaSenha()">Esqueci minha senha</button>
         </div>
+        <div class="login-esqueci">
+            <button type="button" onclick="primeiroAcessoFuncionario()">Primeiro acesso do funcionário (orçamentista)</button>
+            <p style="font-size:13px;color:#6b7c93;margin:6px 0 0;">Só para quem foi convidado pelo dono da oficina: digite o e-mail convidado, crie sua senha e toque acima.</p>
+        </div>
     </div>
 </div>
 
@@ -2757,6 +2842,23 @@ body.sio-menu-aberto{overflow:hidden}
         </div>
 
         <div class="sio-card">
+            <div class="sio-card-title">Equipe — acesso do orçamentista</div>
+            <p style="margin: 0 0 10px 0; font-size: 13px; color: #64748b;">Convide um funcionário pelo e-mail. Ele cria a própria senha no primeiro acesso, entra vinculado a esta oficina e <b>não vê o Financeiro nem as Configurações</b>, não recebe pagamento e não exclui orçamento/OS. Cada orçamentista ativo custa <b>R$ 20,00 a mais por mês</b> na assinatura (ativação após confirmação do pagamento).</p>
+            <div id="listaEquipe"></div>
+            <div class="form-row" style="margin-top: 10px;">
+                <div class="form-group half">
+                    <label for="cfgEquipeNome">Nome do funcionário:</label>
+                    <input type="text" id="cfgEquipeNome" placeholder="Ex.: Carlos">
+                </div>
+                <div class="form-group half">
+                    <label for="cfgEquipeEmail">E-mail do funcionário:</label>
+                    <input type="email" id="cfgEquipeEmail" placeholder="funcionario@email.com">
+                </div>
+            </div>
+            <button type="button" class="sio-btn sio-btn-soft" onclick="convidarOrcamentista()">Convidar orçamentista</button>
+        </div>
+
+        <div class="sio-card">
             <div class="sio-card-title">Dias fechados da oficina</div>
             <p style="margin: 0 0 10px 0; font-size: 13px; color: #64748b;">Feriados nacionais já entram automáticos no cálculo de prazo e atraso do Pátio (incluindo Carnaval, Sexta-feira Santa e Corpus Christi). Marque aqui os dias em que a sua oficina fecha além disso: véspera de Natal, feriado da cidade, recesso.</p>
             <div id="listaDiasFechados"></div>
@@ -3058,6 +3160,7 @@ body.sio-menu-aberto{overflow:hidden}
 
         <div class="sio-card">
             <input type="text" id="filtroPlaca" placeholder="Buscar por Placa, Cliente, Veículo ou Nº..." oninput="filtrarHistorico()">
+            <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;color:#475569;"><input type="checkbox" id="mostrarArquivados" onchange="filtrarHistorico()" style="width:auto;"> Mostrar arquivados</label>
         </div>
 
         <div id="listaHistorico" class="hist-lista"></div>
@@ -3185,8 +3288,30 @@ body.sio-menu-aberto{overflow:hidden}
         atualizarBotaoChecklistDinamico();
         if (window.atualizarIconeNotificacoesSio) window.atualizarIconeNotificacoesSio();
         if (window.resetarChatSio) window.resetarChatSio();
+        aplicarPerfilSio();
     }
     window.aoMudarUsuario = aoMudarUsuario;
+
+    // ---- Perfil orçamentista (funcionário) ----
+    // Sem Financeiro, sem Configurações, não recebe pagamento, não exclui
+    // orçamento/OS (só arquivar/perdido). A trava de verdade fica nas regras
+    // do Firestore; aqui é a tela acompanhando o perfil.
+    function ehOrcamentista() { return window.perfilSio === 'orcamentista'; }
+    window.ehOrcamentista = ehOrcamentista;
+    function aplicarPerfilSio() {
+        const orc = ehOrcamentista();
+        const itemFin = document.getElementById('menuItemFinanceiro');
+        const itemCfg = document.getElementById('menuItemConfig');
+        if (itemFin) itemFin.style.display = orc ? 'none' : '';
+        if (itemCfg) itemCfg.style.display = orc ? 'none' : '';
+        if (orc) {
+            const mf = document.getElementById('modalFinanceiro');
+            if (mf) mf.style.display = 'none';
+            const mc = document.getElementById('modalConfigOficina');
+            if (mc) mc.style.display = 'none';
+        }
+    }
+    window.aplicarPerfilSio = aplicarPerfilSio;
 
     function realizarLoginFirebase(event) {
         event.preventDefault();
@@ -3201,6 +3326,24 @@ body.sio-menu-aberto{overflow:hidden}
                 .catch((error) => {
                     alert("Erro ao entrar: " + error.message);
                 });
+        });
+    }
+
+    // Funcionário convidado cria a própria senha com o e-mail do convite.
+    // Ao entrar, o SIO reconhece o convite e registra o acesso aguardando
+    // ativação (ver monitor de autenticação).
+    function primeiroAcessoFuncionario() {
+        const email = document.getElementById('loginEmail').value.trim();
+        const senha = document.getElementById('loginSenha').value;
+        if (!email || !senha) { alert("Digite o e-mail convidado e crie uma senha, depois toque novamente."); return; }
+        if (senha.length < 6) { alert("A senha precisa ter pelo menos 6 caracteres."); return; }
+        try { localStorage.setItem('sio_primeiro_acesso_funcionario', email.toLowerCase()); } catch (e) {}
+        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js").then(({ createUserWithEmailAndPassword }) => {
+            createUserWithEmailAndPassword(window.firebaseAuth, email, senha).catch((error) => {
+                if (error.code === 'auth/email-already-in-use') alert("Este e-mail já tem senha cadastrada. Use o botão Entrar.");
+                else if (error.code === 'auth/invalid-email') alert("O e-mail informado não é válido. Confira e tente novamente.");
+                else alert("Não foi possível criar o acesso: " + error.message);
+            });
         });
     }
 
@@ -3364,6 +3507,7 @@ body.sio-menu-aberto{overflow:hidden}
     }
 
     function abrirConfigOficina() {
+        if (ehOrcamentista()) { alert('As Configurações da oficina são só do administrador.'); return; }
         const cfg = obterConfig();
         document.getElementById('cfgNome').value = cfg.nome;
         document.getElementById('cfgSlogan').value = cfg.slogan;
@@ -3378,7 +3522,107 @@ body.sio-menu-aberto{overflow:hidden}
         cancelarEdicaoColaborador();
         renderizarColaboradores();
         renderizarDiasFechados();
+        renderizarEquipe();
         document.getElementById('modalConfigOficina').style.display = 'block';
+    }
+
+    // ---- Equipe: convites e acessos de orçamentista ----
+    // Convite em convites/{emailChave}; acesso em acessos/{uidFuncionario}.
+    // O dono convida e desativa; a ativação é do painel de assinaturas.
+    function equipeStatusTexto(status) {
+        return { pendente: 'Convite enviado — aguardando primeiro acesso',
+                 aguardando_ativacao: 'Aguardando ativação',
+                 ativo: 'Ativo',
+                 desativado: 'Desativado' }[status] || status || '';
+    }
+    async function renderizarEquipe() {
+        const el = document.getElementById('listaEquipe');
+        if (!el) return;
+        if (!window.usuarioFirebaseId || !window.firebaseDb || ehOrcamentista()) { el.innerHTML = ''; return; }
+        el.innerHTML = '<p style="font-size:13px;color:#64748b;margin:0;">Carregando equipe...</p>';
+        try {
+            const { collection, getDocs, query, where } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+            const uid = window.usuarioFirebaseId;
+            const [snapConvites, snapAcessos] = await Promise.all([
+                getDocs(query(collection(window.firebaseDb, 'convites'), where('oficinaUid', '==', uid))),
+                getDocs(query(collection(window.firebaseDb, 'acessos'), where('oficinaUid', '==', uid)))
+            ]);
+            const acessos = [];
+            snapAcessos.forEach(d => acessos.push(Object.assign({ uid: d.id }, d.data())));
+            const emailsComAcesso = new Set(acessos.map(a => String(a.email || '').toLowerCase()));
+            let html = '';
+            acessos.forEach(a => {
+                html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #e2e8f0;">'
+                    + '<div><b>' + escapeHtml(a.nome || 'Funcionário') + '</b><br><span style="font-size:13px;color:#64748b;">' + escapeHtml(a.email || '') + ' · ' + equipeStatusTexto(a.status) + '</span></div>'
+                    + (a.status !== 'desativado'
+                        ? '<button type="button" class="hist-btn hist-btn-danger" onclick="desativarAcessoEquipe(\'' + a.uid + '\')">Desativar</button>'
+                        : '')
+                    + '</div>';
+            });
+            snapConvites.forEach(d => {
+                const c = d.data() || {};
+                if (c.status !== 'pendente') return;
+                if (emailsComAcesso.has(String(c.email || '').toLowerCase())) return;
+                html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #e2e8f0;">'
+                    + '<div><b>' + escapeHtml(c.nome || 'Funcionário') + '</b><br><span style="font-size:13px;color:#64748b;">' + escapeHtml(c.email || '') + ' · ' + equipeStatusTexto('pendente') + '</span></div>'
+                    + '<button type="button" class="hist-btn hist-btn-danger" onclick="cancelarConviteEquipe(\'' + d.id + '\')">Cancelar convite</button>'
+                    + '</div>';
+            });
+            el.innerHTML = html || '<p style="font-size:13px;color:#64748b;margin:0;">Nenhum orçamentista convidado ainda.</p>';
+        } catch (e) {
+            console.error('Erro ao carregar equipe:', e);
+            el.innerHTML = '<p style="font-size:13px;color:#b42318;margin:0;">Não foi possível carregar a equipe. Verifique a conexão e se as regras do Firestore já foram atualizadas.</p>';
+        }
+    }
+    async function convidarOrcamentista() {
+        if (ehOrcamentista()) return;
+        const nome = document.getElementById('cfgEquipeNome').value.trim();
+        const email = document.getElementById('cfgEquipeEmail').value.trim().toLowerCase();
+        if (!nome) { alert('Informe o nome do funcionário.'); return; }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { alert('Informe um e-mail válido do funcionário.'); return; }
+        if (!window.usuarioFirebaseId || !window.firebaseDb) { alert('Sem conexão com a nuvem. Tente novamente.'); return; }
+        try {
+            const { doc, setDoc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+            await setDoc(doc(window.firebaseDb, 'convites', window.sioEmailChave(email)), {
+                oficinaUid: window.usuarioFirebaseId,
+                nome: nome,
+                email: email,
+                perfil: 'orcamentista',
+                status: 'pendente',
+                criadoEm: Date.now(),
+                atualizadoEm: Date.now()
+            });
+            document.getElementById('cfgEquipeNome').value = '';
+            document.getElementById('cfgEquipeEmail').value = '';
+            alert('Convite registrado para ' + email + '.\n\nPeça para o funcionário abrir o SIO, digitar esse e-mail, criar uma senha e tocar em "Primeiro acesso do funcionário". Depois da ativação, ele entra vinculado a esta oficina.');
+            renderizarEquipe();
+        } catch (e) {
+            console.error('Erro ao convidar orçamentista:', e);
+            alert('Não foi possível registrar o convite. Verifique a conexão e se as regras do Firestore já foram atualizadas.');
+        }
+    }
+    async function desativarAcessoEquipe(uidFuncionario) {
+        if (!confirm('Desativar o acesso deste funcionário? Ele não consegue mais entrar vinculado a esta oficina.')) return;
+        try {
+            const { doc, setDoc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+            await setDoc(doc(window.firebaseDb, 'acessos', uidFuncionario),
+                { status: 'desativado', atualizadoEm: Date.now() }, { merge: true });
+            renderizarEquipe();
+        } catch (e) {
+            console.error('Erro ao desativar acesso:', e);
+            alert('Não foi possível desativar. Verifique a conexão.');
+        }
+    }
+    async function cancelarConviteEquipe(chaveConvite) {
+        if (!confirm('Cancelar este convite?')) return;
+        try {
+            const { doc, deleteDoc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+            await deleteDoc(doc(window.firebaseDb, 'convites', chaveConvite));
+            renderizarEquipe();
+        } catch (e) {
+            console.error('Erro ao cancelar convite:', e);
+            alert('Não foi possível cancelar o convite. Verifique a conexão.');
+        }
     }
 
     function fecharConfigOficina() {
@@ -5523,9 +5767,11 @@ body.sio-menu-aberto{overflow:hidden}
             checklistsComplementares: existente && Array.isArray(existente.checklistsComplementares) ? existente.checklistsComplementares : [],
             oleoAviso: (existente && existente.oleoAviso) ? existente.oleoAviso : null,
             cobradoEm: (existente && existente.cobradoEm) ? Number(existente.cobradoEm) : null,
+            whatsappAbertoEm: (existente && existente.whatsappAbertoEm) ? Number(existente.whatsappAbertoEm) : null,
             lembrarEm: (existente && existente.lembrarEm) ? Number(existente.lembrarEm) : null,
             perdidoMotivo: (existente && existente.perdidoMotivo) ? String(existente.perdidoMotivo) : null,
             perdidoEm: (existente && existente.perdidoEm) ? Number(existente.perdidoEm) : null,
+            arquivadoEm: (existente && existente.arquivadoEm) ? Number(existente.arquivadoEm) : null,
             checklistTecnico: (function() {
                 const fonte = (existente && existente.checklistTecnico && typeof existente.checklistTecnico === 'object')
                     ? existente.checklistTecnico
@@ -6530,6 +6776,21 @@ body.sio-menu-aberto{overflow:hidden}
 
         let telefoneLimpo = telefoneInput.replace(/\D/g, '');
         let urlWhatsApp = telefoneLimpo.length >= 10 ? `https://api.whatsapp.com/send?phone=55${telefoneLimpo}&text=${encodeURIComponent(textoMensagem)}` : `https://api.whatsapp.com/send?text=${encodeURIComponent(textoMensagem)}`;
+        // Selo de envio dos Pendentes: registra só a abertura do WhatsApp
+        // comum (o SIO não sabe se o cliente apertou enviar lá dentro).
+        if (tipoDoc === 'ORÇAMENTO') {
+            try {
+                autoSalvarOrcamentoTempoReal(true);
+                const idAtivoWhats = document.getElementById('orcamentoIdAtivo').value;
+                const histWhats = lerHistorico();
+                const regWhats = idAtivoWhats ? histWhats.find(o => o.id == idAtivoWhats) : null;
+                if (regWhats) {
+                    regWhats.whatsappAbertoEm = Date.now();
+                    salvarHistorico(histWhats);
+                    if (window.usuarioFirebaseId && window.firebaseDb) agendarEnvioOrcamentoNuvem(regWhats, true);
+                }
+            } catch (eWhats) { console.error("Erro ao registrar abertura do WhatsApp:", eWhats); }
+        }
         window.location.href = urlWhatsApp;
     }
 
@@ -6543,7 +6804,9 @@ body.sio-menu-aberto{overflow:hidden}
         const listaDiv = document.getElementById('listaHistorico');
         const filtro = document.getElementById('filtroPlaca').value.toUpperCase();
         let historico = lerHistorico();
-        
+        const mostrarArquivados = document.getElementById('mostrarArquivados') && document.getElementById('mostrarArquivados').checked;
+        if (!mostrarArquivados) historico = historico.filter(o => !o.arquivadoEm);
+
         if (filtro) {
             historico = historico.filter(o => (o.placa && o.placa.toUpperCase().includes(filtro)) || (o.cliente && o.cliente.toUpperCase().includes(filtro)));
         }
@@ -6568,7 +6831,11 @@ body.sio-menu-aberto{overflow:hidden}
                     <div class="hist-bottom">
                         <span class="hist-total">${orc.total}</span>
                         <div class="hist-acoes">
-                            <button type="button" class="btn-lixeira" onclick="event.stopPropagation(); excluirOrcamento(${orc.id})" aria-label="Excluir registro" title="Excluir registro"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/><path d="M10 11v6M14 11v6"/></svg></button>
+                            ${orc.arquivadoEm
+                                ? `<button type="button" class="hist-btn" onclick="event.stopPropagation(); desarquivarOrcamento(${orc.id})">Desarquivar</button>`
+                                : (ehOrcamentista()
+                                    ? `<button type="button" class="hist-btn" onclick="event.stopPropagation(); arquivarOrcamento(${orc.id})">Arquivar</button>`
+                                    : `<button type="button" class="btn-lixeira" onclick="event.stopPropagation(); excluirOrcamento(${orc.id})" aria-label="Excluir registro" title="Excluir registro"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/><path d="M10 11v6M14 11v6"/></svg></button>`)}
                         </div>
                     </div>
                 </div>`;
@@ -6671,6 +6938,7 @@ body.sio-menu-aberto{overflow:hidden}
     }
 
     function excluirOrcamento(id) {
+        if (ehOrcamentista()) { alert('O orçamentista não exclui orçamento/OS. Use Arquivar ou marque como perdido.'); return; }
         if (confirm("Excluir este registro?")) {
             let historico = lerHistorico();
             historico = historico.filter(orc => orc.id !== id);
@@ -6699,6 +6967,33 @@ body.sio-menu-aberto{overflow:hidden}
 
             renderizarTabelaHistorico();
         }
+    }
+
+    // Arquivar: sai das listas (Orçamentos/Pendentes) sem excluir nada.
+    // É o caminho do orçamentista no lugar de excluir; o administrador
+    // desarquiva em Orçamentos > Mostrar arquivados.
+    function arquivarOrcamento(id) {
+        if (!confirm("Arquivar este registro? Ele sai das listas, mas não é excluído.")) return;
+        const historico = lerHistorico();
+        const orc = historico.find(o => o.id === id);
+        if (!orc) return;
+        orc.arquivadoEm = Date.now();
+        orc.atualizadoEm = Date.now();
+        salvarHistorico(historico);
+        if (window.usuarioFirebaseId && window.firebaseDb) agendarEnvioOrcamentoNuvem(orc, true);
+        if (typeof atualizarBadgePendentes === 'function') atualizarBadgePendentes();
+        renderizarTabelaHistorico();
+    }
+    function desarquivarOrcamento(id) {
+        const historico = lerHistorico();
+        const orc = historico.find(o => o.id === id);
+        if (!orc) return;
+        orc.arquivadoEm = null;
+        orc.atualizadoEm = Date.now();
+        salvarHistorico(historico);
+        if (window.usuarioFirebaseId && window.firebaseDb) agendarEnvioOrcamentoNuvem(orc, true);
+        if (typeof atualizarBadgePendentes === 'function') atualizarBadgePendentes();
+        renderizarTabelaHistorico();
     }
 
     function carregarOrcamento(id) {
@@ -9240,9 +9535,19 @@ body.sio-menu-aberto{overflow:hidden}
         if (finalizarChecklist() !== true) return;
         await compartilharChecklistPDF();
     }
+    // Gatilho 1: PDF assinado gerado -> apaga copias temporarias do link.
+    function apagarFotosTempAposPdfChecklist() {
+        const orc = obterOrcChecklist();
+        const chk = obterChecklistAtual(orc);
+        const a = chk ? normalizarAssinaturaChecklist(chk.assinaturaCliente) : null;
+        if (a && a.status === 'aprovado' && a.token && a.totalFotos && !a.fotosApagadasEm) {
+            apagarFotosTempChecklist(a.token, a.totalFotos);
+        }
+    }
     async function compartilharChecklistPDF() {
         const gerado = gerarChecklistPDF('compartilhar');
         if (!gerado || !gerado.blob) return;
+        apagarFotosTempAposPdfChecklist();
         const arquivo = new File([gerado.blob], gerado.nome, { type: 'application/pdf' });
         if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
             try {
@@ -9263,8 +9568,8 @@ body.sio-menu-aberto{overflow:hidden}
     }
     // ===== Assinatura do checklist pelo cliente (link, 24h) =====
     // Mesmo aprovar.html e mesma colecao `aprovacoes`, com
-    // tipoLink:'checklist' e snapshot SEM fotos (cliente viu o checklist
-    // sendo feito; as fotos seguem so no aparelho e no PDF). Espelho
+    // tipoLink:'checklist', snapshot + fotos temporarias (subcolecao
+    // fotosTemp, apagadas apos PDF/30min/24h). Espelho
     // dentro do proprio checklist (principal ou complementar), em
     // assinaturaCliente, sempre valor/null e com historico de envios.
     // Confirmado assinado: checklist trava. Discordancia assinada:
@@ -9296,7 +9601,9 @@ body.sio-menu-aberto{overflow:hidden}
             motivo: r.motivo ? String(r.motivo).slice(0, 500) : null,
             assinatura: assinaturaAprovacaoValida(r.assinatura),
             assinanteNome: nomeAssinanteAprovacao(r.assinanteNome),
-            totalAvarias: (r.totalAvarias === null || r.totalAvarias === undefined) ? null : Number(r.totalAvarias) || 0
+            totalAvarias: (r.totalAvarias === null || r.totalAvarias === undefined) ? null : Number(r.totalAvarias) || 0,
+            totalFotos: Math.min(200, Math.max(0, Number(r.totalFotos) || 0)),
+            fotosApagadasEm: r.fotosApagadasEm ? Number(r.fotosApagadasEm) : null
         };
     }
     function normalizarAssinaturaChecklist(a) {
@@ -9349,8 +9656,8 @@ body.sio-menu-aberto{overflow:hidden}
         if (!a || !st) {
             area.innerHTML = '<div style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;padding:8px;border-radius:6px;font-size:11px;line-height:1.5;">'
                 + 'Cliente presente? Envie o link para ele conferir e <b>assinar o checklist no celular dele</b>. '
-                + 'Ao enviar, o checklist é finalizado e travado. As fotos não vão no link: depois da assinatura, '
-                + 'o PDF sai com a assinatura dele e as fotos das avarias para encaminhar pelo WhatsApp.</div>';
+                + 'Ao enviar, o checklist é finalizado e travado. As fotos vão no link só para ele conferir e assinar '
+                + '(cópias temporárias, apagadas depois); o PDF assinado com as fotos você encaminha pelo WhatsApp.</div>';
             return;
         }
         let html = '';
@@ -9398,7 +9705,89 @@ body.sio-menu-aberto{overflow:hidden}
             ampliarAssinaturaAprovacao(a.assinatura, a.assinanteNome, a.respondidaEm, false);
         });
     }
-    function snapshotAssinaturaChecklist(orc, chk, ref, agora) {
+
+    // ---- Fotos temporarias do checklist no link (proposta 25/12) ----
+    // Copias comprimidas em aprovacoes/{token}/fotosTemp/{i}, so para o
+    // cliente conferir e assinar vendo as fotos. Apagadas pelo proprio
+    // SIO: ao gerar o PDF assinado, ao registrar discordancia/cancelar,
+    // e na varredura de abertura (>30min apos assinatura ou link de 24h
+    // vencido sem assinatura). Fotos do aparelho seguem 90 dias.
+    const MAX_FOTOS_LINK_CHECKLIST = 200; // teto tecnico de seguranca; uso real vai todas
+    function chaveFotosChecklistRef(orcId, ref) {
+        const base = (window.usuarioFirebaseId || 'sem-login') + ':' + orcId;
+        return String(ref) === 'principal' ? base : base + ':comp:' + ref;
+    }
+    function lerFotosChecklistLocal(orcId, ref) {
+        return abrirBancoFotos().then(function(db) {
+            return new Promise(function(resolve) {
+                const req = db.transaction('fotos', 'readonly').objectStore('fotos').get(chaveFotosChecklistRef(orcId, ref));
+                req.onsuccess = function() { resolve(req.result && Array.isArray(req.result.fotos) ? req.result.fotos : []); };
+                req.onerror = function() { resolve([]); };
+            });
+        }).catch(function() { return []; });
+    }
+    // Garante que a copia cabe no documento (limite 1MiB): se passar,
+    // recomprime menor. Resolve null se nao der (envio aborta, sem
+    // link "sem foto" disfarcado).
+    function fotoParaLinkChecklist(foto) {
+        return new Promise(function(resolve) {
+            const data = foto && foto.data;
+            if (!data || typeof data !== 'string') { resolve(null); return; }
+            if (data.length <= 700000) { resolve({ data: data, w: Number(foto.w) || 0, h: Number(foto.h) || 0 }); return; }
+            const img = new Image();
+            img.onload = function() {
+                try {
+                    const esc = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+                    const w = Math.max(1, Math.round(img.naturalWidth * esc));
+                    const h = Math.max(1, Math.round(img.naturalHeight * esc));
+                    const c = document.createElement('canvas'); c.width = w; c.height = h;
+                    const cx = c.getContext('2d'); cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, w, h);
+                    cx.drawImage(img, 0, 0, w, h);
+                    const menor = c.toDataURL('image/jpeg', 0.7);
+                    resolve(menor.length <= 900000 ? { data: menor, w: w, h: h } : null);
+                } catch (e) { resolve(null); }
+            };
+            img.onerror = function() { resolve(null); };
+            img.src = data;
+        });
+    }
+    async function apagarFotosTempChecklist(token, totalFotos) {
+        const n = Math.min(MAX_FOTOS_LINK_CHECKLIST, Math.max(0, Number(totalFotos) || 0));
+        if (!token || !n || !window.firebaseDb) return false;
+        try {
+            const fs = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
+            await Promise.all(Array.from({ length: n }, function(_, i) {
+                return fs.deleteDoc(fs.doc(window.firebaseDb, 'aprovacoes', token, 'fotosTemp', String(i)));
+            }));
+            return true;
+        } catch (e) { console.error('Erro ao apagar fotos temporarias:', e); return false; }
+    }
+    // Varredura na abertura: apaga copias vencidas dos envios conhecidos
+    // (espelhos nos orcamentos). Uma vez por abertura do app.
+    let varreduraFotosTempFeita = false;
+    async function varrerFotosTempChecklist() {
+        if (varreduraFotosTempFeita || !window.usuarioFirebaseId || !window.firebaseDb) return;
+        varreduraFotosTempFeita = true;
+        const agora = Date.now();
+        const alvos = [];
+        (lerHistorico() || []).forEach(function(orc) {
+            const chks = [orc.checklistVinculado].concat(orc.checklistsComplementares || []);
+            chks.forEach(function(chk) {
+                const a = chk && normalizarAssinaturaChecklist(chk.assinaturaCliente);
+                if (!a) return;
+                a.historico.forEach(function(r) {
+                    if (!r.token || !r.totalFotos || r.fotosApagadasEm) return;
+                    const vencida = r.status === 'cancelado' || r.status === 'recusado'
+                        || (r.respondidaEm && agora > r.respondidaEm + 30 * 60 * 1000)
+                        || (!r.respondidaEm && r.expiraEm && agora > r.expiraEm);
+                    if (vencida) alvos.push(r);
+                });
+            });
+        });
+        for (const r of alvos) await apagarFotosTempChecklist(r.token, r.totalFotos);
+    }
+    window.varrerFotosTempChecklist = varrerFotosTempChecklist;
+    function snapshotAssinaturaChecklist(orc, chk, ref, agora, totalFotos) {
         const avarias = [];
         VISTAS_ASSINATURA_CHECKLIST.forEach(function(v) {
             const pontos = (chk.avarias && Array.isArray(chk.avarias[v[0]])) ? chk.avarias[v[0]] : [];
@@ -9419,7 +9808,8 @@ body.sio-menu-aberto{overflow:hidden}
             observacoes: String(chk.observacoes || '').slice(0, 1000),
             totalAvarias: avarias.length,
             avarias: avarias,
-            dataChecklist: Number(chk.finalizadoEm) || agora
+            dataChecklist: Number(chk.finalizadoEm) || agora,
+            totalFotos: Math.min(MAX_FOTOS_LINK_CHECKLIST, Math.max(0, Number(totalFotos) || 0))
         };
     }
     function mensagemWhatsAppAssinaturaChecklist(orc, chk, link) {
@@ -9427,9 +9817,9 @@ body.sio-menu-aberto{overflow:hidden}
         return 'Olá' + (primeiroNome ? ', ' + primeiroNome : '') + '! Segue o checklist de entrada do seu '
             + (orc.veiculo || 'veículo') + (orc.placa ? ' (' + orc.placa + ')' : '')
             + ' para você conferir e assinar: ' + link
-            + '\n\nConfira KM, combustível e as avarias registradas. Se estiver tudo certo, toque em "Confirmo e assino". '
+            + '\n\nConfira KM, combustível, as avarias e as fotos registradas. Se estiver tudo certo, toque em "Confirmo e assino". '
             + 'Se discordar de algo, toque em "Não concordo e assino" e conte o motivo. '
-            + 'As fotos das avarias vão no PDF que a oficina encaminha depois da assinatura. O link vale por 24 horas.';
+            + 'As fotos ficam no link só por tempo limitado; depois da assinatura, a oficina encaminha o PDF com as fotos pelo WhatsApp. O link vale por 24 horas.';
     }
     async function enviarChecklistParaAssinatura() {
         if (!window.usuarioFirebaseId || !window.firebaseDb) {
@@ -9452,7 +9842,14 @@ body.sio-menu-aberto{overflow:hidden}
         const cfg = obterConfig();
         const token = gerarTokenAprovacao();
         const agora = Date.now();
-        const snapshot = snapshotAssinaturaChecklist(orc, chk, ref, agora);
+        const fotosAparelho = await lerFotosChecklistLocal(orc.id, ref);
+        const fotosLink = [];
+        for (const foto of fotosAparelho.slice(0, MAX_FOTOS_LINK_CHECKLIST)) {
+            const pronta = await fotoParaLinkChecklist(foto);
+            if (!pronta) { alert('Uma foto do checklist não pôde ser preparada para o link. Nada foi enviado; tente novamente.'); return; }
+            fotosLink.push(pronta);
+        }
+        const snapshot = snapshotAssinaturaChecklist(orc, chk, ref, agora, fotosLink.length);
         const documento = {
             oficinaUid: window.usuarioFirebaseId,
             orcamentoId: Number(orc.id),
@@ -9477,13 +9874,27 @@ body.sio-menu-aberto{overflow:hidden}
         };
         try {
             const fs = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
+            // Fotos temporarias primeiro: se algo falhar, apaga o que
+            // subiu e nada e enviado (sem link sem foto disfarcado).
+            for (let i = 0; i < fotosLink.length; i++) {
+                await fs.setDoc(fs.doc(window.firebaseDb, 'aprovacoes', token, 'fotosTemp', String(i)), {
+                    oficinaUid: window.usuarioFirebaseId,
+                    indice: i,
+                    foto: fotosLink[i].data,
+                    largura: fotosLink[i].w,
+                    altura: fotosLink[i].h,
+                    criadoEm: fs.Timestamp.fromMillis(agora),
+                    expiraEm: fs.Timestamp.fromMillis(documento.expiraEm)
+                });
+            }
             await fs.setDoc(fs.doc(window.firebaseDb, 'aprovacoes', token), Object.assign({}, documento, {
                 criadoEm: fs.Timestamp.fromMillis(documento.criadoEm),
                 expiraEm: fs.Timestamp.fromMillis(documento.expiraEm)
             }));
         } catch (e) {
             console.error('Erro ao gerar link de assinatura do checklist:', e);
-            alert('Não foi possível gerar o link de assinatura. Verifique a internet e as regras do Firebase (coleção aprovacoes) e tente novamente.');
+            apagarFotosTempChecklist(token, fotosLink.length);
+            alert('Não foi possível gerar o link de assinatura com as fotos. Verifique a internet e as regras do Firebase (coleção aprovacoes) e tente novamente.');
             return;
         }
         orc = obterOrcChecklist();
@@ -9493,7 +9904,8 @@ body.sio-menu-aberto{overflow:hidden}
         const entrada = {
             token: token, status: 'pendente', enviadaEm: agora, expiraEm: documento.expiraEm,
             respondidaEm: null, motivo: null, assinatura: null, assinanteNome: null,
-            totalAvarias: snapshot.totalAvarias
+            totalAvarias: snapshot.totalAvarias,
+            totalFotos: fotosLink.length, fotosApagadasEm: null
         };
         chk.assinaturaCliente = Object.assign({}, entrada, {
             vistaEm: null,
@@ -9551,6 +9963,7 @@ body.sio-menu-aberto{overflow:hidden}
             alert('Não foi possível cancelar o link na nuvem. Verifique a internet e tente novamente.');
             return;
         }
+        apagarFotosTempChecklist(atual.a.token, atual.a.totalFotos);
         aplicarRespostaChecklistAssinatura(atual.orc.id, checklistAtualRef, atual.a.token, { status: 'cancelado' });
     }
     async function verificarAssinaturaChecklist() {
@@ -9612,6 +10025,7 @@ body.sio-menu-aberto{overflow:hidden}
             chk.finalizadoEm = null;
         }
         salvarOrcamentoChecklistAssinatura(orc);
+        if (status === 'recusado' || status === 'cancelado') apagarFotosTempChecklist(token, a.totalFotos);
         const modal = document.getElementById('modalChecklist');
         if (modal && modal.style.display === 'block'
             && String(document.getElementById('chkSeletorOrcamento').value) === String(orc.id)
@@ -10218,6 +10632,7 @@ body.sio-menu-aberto{overflow:hidden}
 
             const nomeArq = `Checklist_${veiculoPlaca.replace(/[^A-Za-z0-9]+/g, '_')}.pdf`;
             if (modo === 'compartilhar') {
+                apagarFotosTempAposPdfChecklist();
                 return { blob: doc.output('blob'), nome: nomeArq };
             }
             salvarPDF(doc, nomeArq);
@@ -10671,8 +11086,8 @@ body.sio-menu-aberto{overflow:hidden}
 <aside id="sioMenuLateral" aria-label="Menu do SIO" aria-hidden="true">
   <div class="sio-menu-topo"><div class="sio-menu-logo">SI<b>O</b></div><div class="sio-menu-sub">Sistema Inteligente de Orçamento</div></div>
   <nav class="sio-menu-itens">
-    <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirConfigOficina()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Configurações da oficina</button>
-    <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirFinanceiro()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M2 10h20"/></svg>Financeiro <span id="badgeFinanceiro" class="sio-menu-badge" style="display:none">0</span></button>
+    <button type="button" class="sio-menu-item" id="menuItemConfig" onclick="fecharMenuLateralSio();abrirConfigOficina()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Configurações da oficina</button>
+    <button type="button" class="sio-menu-item" id="menuItemFinanceiro" onclick="fecharMenuLateralSio();abrirFinanceiro()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M2 10h20"/></svg>Financeiro <span id="badgeFinanceiro" class="sio-menu-badge" style="display:none">0</span></button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirPendentes()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Orçamentos pendentes <span id="badgePendentes" class="sio-menu-badge" style="display:none">0</span></button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirAgendaVeiculos()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>Agendamento</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirPatio()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.5-5A2 2 0 0 1 8.4 9.5h7.2a2 2 0 0 1 1.9 1.5L19 16"/><path d="M3 16h18v3h-2.5"/><path d="M3 19h2.5"/><circle cx="7.5" cy="19" r="1.6"/><circle cx="16.5" cy="19" r="1.6"/></svg>Pátio</button>
@@ -10688,7 +11103,7 @@ body.sio-menu-aberto{overflow:hidden}
 <script>
 (function(){
  var menu=document.getElementById('sioMenuLateral'),overlay=document.getElementById('sioMenuOverlay');
- window.atualizarBadgeFinanceiro=function(){var b=document.getElementById('badgeFinanceiro');if(!b)return;if(typeof temSenhaFat==='function'&&temSenhaFat()&&!window._finDesbloqueado){b.style.display='none';return;}var n=(typeof window.sioContasReceberAbertas==='function')?window.sioContasReceberAbertas():0;b.textContent=n>99?'99+':String(n);b.style.display=n?'block':'none';};
+ window.atualizarBadgeFinanceiro=function(){var b=document.getElementById('badgeFinanceiro');if(!b)return;if(window.perfilSio==='orcamentista'){b.style.display='none';return;}if(typeof temSenhaFat==='function'&&temSenhaFat()&&!window._finDesbloqueado){b.style.display='none';return;}var n=(typeof window.sioContasReceberAbertas==='function')?window.sioContasReceberAbertas():0;b.textContent=n>99?'99+':String(n);b.style.display=n?'block':'none';};
  window.abrirMenuLateralSio=function(){if(typeof atualizarBadgeFinanceiro==='function')atualizarBadgeFinanceiro();if(typeof atualizarBadgeAprovacoes==='function')atualizarBadgeAprovacoes();if(typeof atualizarBadgePendentes==='function')atualizarBadgePendentes();if(typeof consultarAprovacoesAguardando==='function')consultarAprovacoesAguardando();menu.classList.add('aberto');overlay.classList.add('aberto');menu.setAttribute('aria-hidden','false');document.body.classList.add('sio-menu-aberto');};
  window.fecharMenuLateralSio=function(){menu.classList.remove('aberto');overlay.classList.remove('aberto');menu.setAttribute('aria-hidden','true');document.body.classList.remove('sio-menu-aberto');};
  var inicioX=null,inicioY=null,daBorda=false;
@@ -11971,7 +12386,8 @@ button.patio-cont.ativo span{font-weight:700}
 <script>
 (function(){
  var PADRAO=['Óleo do motor e filtro','Filtro de ar','Pastilhas de freio','Discos de freio','Amortecedores','Correia dentada','Velas de ignição','Bateria','Pneus','Alinhamento e balanceamento','Embreagem','Arrefecimento (radiador e mangueiras)','Suspensão (buchas e pivôs)','Escapamento','Ar-condicionado'];
- var ESTADOS=[['bom','Bom'],['reparo','Reparo'],['substituir','Substituir']];
+ var ESTADOS=[['bom','Bom'],['ruim','Ruim']];
+ function normalizarEstado(e){return (e==='reparo'||e==='substituir'||e==='ruim')?'ruim':(e==='bom'?'bom':null);}
  function registroAtual(){
   var id=document.getElementById('orcamentoIdAtivo').value;
   if(!id||typeof lerHistorico!=='function')return null;
@@ -11982,11 +12398,11 @@ button.patio-cont.ativo span{font-weight:700}
   var salvos=(reg&&reg.checklistTecnico&&Array.isArray(reg.checklistTecnico.itens))?reg.checklistTecnico.itens:[];
   var itens=PADRAO.map(function(nome){
    var achado=salvos.find(function(i){return i&&String(i.nome).toLowerCase()===nome.toLowerCase();});
-   return {nome:nome,estado:achado?achado.estado:null};
+   return {nome:nome,estado:achado?normalizarEstado(achado.estado):null};
   });
   salvos.forEach(function(i){
    if(i&&String(i.nome||'').trim()&&!itens.some(function(x){return x.nome.toLowerCase()===String(i.nome).trim().toLowerCase();})){
-    itens.push({nome:String(i.nome).trim(),estado:i.estado||null});
+    itens.push({nome:String(i.nome).trim(),estado:normalizarEstado(i.estado)});
    }
   });
   return itens;
@@ -12001,11 +12417,11 @@ button.patio-cont.ativo span{font-weight:700}
      }).join('')
     +'</span></div>';
   }).join('');
-  var marcados=itens.filter(function(i){return i.estado==='reparo'||i.estado==='substituir';}).length;
+  var marcados=itens.filter(function(i){return normalizarEstado(i.estado)==='ruim';}).length;
   var bons=itens.filter(function(i){return i.estado==='bom';}).length;
   document.getElementById('ctResumo').textContent=marcados
-   ? marcados+' item(ns) de reparo/substituição vão para o orçamento'+(bons?'; '+bons+' marcado(s) como bom ficam registrados na revisão.':'.')
-   : 'Nenhum item de reparo ou substituição marcado ainda.';
+   ? marcados+' item(ns) ruim(ns) vão para o orçamento'+(bons?'; '+bons+' marcado(s) como bom ficam registrados na revisão.':'.')
+   : 'Nenhum item ruim marcado ainda.';
  }
  window.abrirChecklistTecnico=function(){
   window._checklistTecnicoItens=estadoInicial();
@@ -12031,8 +12447,8 @@ button.patio-cont.ativo span{font-weight:700}
  };
  window.gerarOrcamentoChecklistTecnico=function(){
   var itens=window._checklistTecnicoItens||[];
-  var paraOrcamento=itens.filter(function(i){return i.estado==='reparo'||i.estado==='substituir';});
-  if(!paraOrcamento.length){alert('Marque pelo menos um item como Reparo ou Substituir para gerar o orçamento.');return;}
+  var paraOrcamento=itens.filter(function(i){return normalizarEstado(i.estado)==='ruim';});
+  if(!paraOrcamento.length){alert('Marque pelo menos um item como Ruim para gerar o orçamento.');return;}
   var existentes=Array.from(document.querySelectorAll('#tabelaPecas tbody tr input[type="text"]'))
    .map(function(c){return String(c.value||'').trim().toUpperCase();}).filter(Boolean);
   var adicionados=0, jaEstavam=0;
@@ -12044,18 +12460,17 @@ button.patio-cont.ativo span{font-weight:700}
    var campoDesc=linha.querySelector('input[type="text"]');
    if(campoDesc)campoDesc.value=descricao;
    var chk=linha.querySelectorAll('input[type="checkbox"]');
-   if(item.estado==='substituir'&&chk[0]){chk[0].checked=true;atualizarOperacaoLinha(chk[0]);}
-   if(item.estado==='reparo'&&chk[1]){chk[1].checked=true;atualizarOperacaoLinha(chk[1]);}
+   if(chk[0]){chk[0].checked=true;atualizarOperacaoLinha(chk[0]);}
    existentes.push(descricao);
    adicionados++;
   });
-  window._checklistTecnicoPendente={data:Date.now(),itens:itens.map(function(i){return {nome:i.nome,estado:i.estado};})};
+  window._checklistTecnicoPendente={data:Date.now(),itens:itens.map(function(i){return {nome:i.nome,estado:normalizarEstado(i.estado)};})};
   var reg=registroAtual();
   if(reg&&typeof salvarHistorico==='function'){
    var historico=lerHistorico();
    var alvo=historico.find(function(o){return o&&o.id==reg.id;});
    if(alvo){
-    alvo.checklistTecnico={data:Date.now(),itens:itens.map(function(i){return {nome:i.nome,estado:i.estado};})};
+    alvo.checklistTecnico={data:Date.now(),itens:itens.map(function(i){return {nome:i.nome,estado:normalizarEstado(i.estado)};})};
     alvo.atualizadoEm=Date.now();
     salvarHistorico(historico);
     if(window.usuarioFirebaseId&&window.firebaseDb&&typeof agendarEnvioOrcamentoNuvem==='function')agendarEnvioOrcamentoNuvem(alvo,false);
@@ -12072,25 +12487,25 @@ button.patio-cont.ativo span{font-weight:700}
 </script>
 <style id="checklistTecnicoCss">
 #modalChecklistTecnico{display:none;position:fixed;inset:0;z-index:2147482100;background:rgba(15,23,42,.55);overflow:auto;padding:18px 12px}
-.ct-item{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin-top:8px;background:#fff}
-.ct-nome{font-size:15px;color:#1e293b;font-weight:600}
-.ct-opts{display:flex;gap:6px;flex:0 0 auto}
-.ct-opt{border:1px solid #cbd5e1;background:#fff;color:#64748b;border-radius:999px;padding:7px 11px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
+.ct-item{display:flex;flex-direction:column;gap:8px;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin-top:8px;background:#fff;box-sizing:border-box;max-width:100%}
+.ct-nome{font-size:15px;color:#1e293b;font-weight:600;overflow-wrap:break-word}
+.ct-opts{display:flex;gap:6px;width:100%}
+.ct-opt{flex:1 1 0;min-width:0;border:1px solid #cbd5e1;background:#fff;color:#64748b;border-radius:999px;padding:8px 2px;font-size:clamp(11px,3.4vw,13px);font-weight:700;font-family:inherit;cursor:pointer;white-space:nowrap}
 .ct-opt.sel-bom{background:#dcfce7;border-color:#16a34a;color:#166534}
-.ct-opt.sel-reparo{background:#fef3c7;border-color:#d97706;color:#92400e}
-.ct-opt.sel-substituir{background:#fee2e2;border-color:#dc2626;color:#991b1b}
-.ct-add{display:flex;gap:8px;margin-top:14px}
-.ct-add input{flex:1;padding:11px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;font-family:inherit;box-sizing:border-box;background:#fff;min-width:0}
+.ct-opt.sel-ruim{background:#fee2e2;border-color:#dc2626;color:#991b1b}
+.ct-add{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.ct-add input{width:100%;flex:0 0 auto;padding:11px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;font-family:inherit;box-sizing:border-box;background:#fff;min-width:0;width:auto}
+.ct-add .sio-btn{flex:0 0 auto;width:100%;padding:12px 18px}
 .ct-acoes{display:flex;gap:8px;margin-top:16px}
 .ct-acoes .sio-btn{flex:1;width:auto}
 .ct-resumo{margin-top:12px;font-size:13px;color:#475569;line-height:1.5}
-@media (min-width:1024px){#modalChecklistTecnico{left:280px;padding:28px}}
+@media (min-width:1024px){#modalChecklistTecnico{left:280px;padding:28px}.ct-item{flex-direction:row;align-items:center;gap:14px}.ct-nome{flex:1;min-width:0}.ct-opts{width:240px;flex:0 0 240px}}
 </style>
 <div id="modalChecklistTecnico" role="dialog" aria-modal="true" aria-label="Checklist técnico">
  <div class="patio-card">
-  <div class="patio-topo"><div><h2>Checklist técnico</h2><p>Marque cada item da revisão: <b>Bom</b>, <b>Reparo</b> ou <b>Substituir</b>. Ao gerar, os itens de reparo e substituição entram no orçamento para você colocar os valores. Item sem marcação fica fora.</p></div><button type="button" class="patio-fechar" onclick="fecharChecklistTecnico()" aria-label="Fechar">×</button></div>
+  <div class="patio-topo"><div><h2>Checklist técnico</h2><p>Marque cada item da revisão: <b>Bom</b> ou <b>Ruim</b>. Ao gerar, os itens ruins entram no orçamento para você colocar os valores. Item sem marcação fica fora.</p></div><button type="button" class="patio-fechar" onclick="fecharChecklistTecnico()" aria-label="Fechar">×</button></div>
   <div id="listaChecklistTecnico"></div>
-  <div class="ct-add"><input type="text" id="ctNovoItem" placeholder="Outro item (ex.: coxim do motor)"><button type="button" class="sio-btn sio-btn-soft" onclick="adicionarItemChecklistTecnico()">Adicionar</button></div>
+  <div class="ct-add"><input type="text" id="ctNovoItem" placeholder="Outro item (digite aqui)" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();adicionarItemChecklistTecnico();}"><button type="button" class="sio-btn sio-btn-soft" onclick="adicionarItemChecklistTecnico()">Adicionar</button></div>
   <div class="ct-resumo" id="ctResumo"></div>
   <div class="ct-acoes"><button type="button" class="sio-btn sio-btn-soft" onclick="fecharChecklistTecnico()">Cancelar</button><button type="button" class="sio-btn sio-btn-primary" onclick="gerarOrcamentoChecklistTecnico()">Gerar orçamento dos itens</button></div>
  </div>
@@ -12697,6 +13112,7 @@ button.patio-cont.ativo span{font-weight:700}
  }
  window._finAbaAtual=function(){return abaAtual;};
  window.abrirFinanceiro=function(aba){
+  if(window.perfilSio==='orcamentista'){alert('O Financeiro é só do administrador da oficina.');return;}
   if(typeof temSenhaFat==='function'&&temSenhaFat()&&!window._finDesbloqueado){
    window._finAbaPendente=aba||'resumo';
    abrirSenhaFat('acessar');
@@ -13222,7 +13638,8 @@ button.patio-cont.ativo span{font-weight:700}
   return hist.filter(function(o){
    if(o.tipoDocumento!=='ORÇAMENTO')return false;
    if(o.aprovacaoStatus==='aprovado'||o.aprovacaoStatus==='recusado')return false;
-   if(o.perdidoEm||o.perdidoMotivo)return false;
+    if(o.perdidoEm||o.perdidoMotivo)return false;
+    if(o.arquivadoEm)return false;
    if(o.lembrarEm&&Number(o.lembrarEm)>Date.now())return false;
    var t=NaN;
    if(o.data)t=new Date(String(o.data).slice(0,10)+'T12:00:00').getTime();
@@ -13416,7 +13833,8 @@ button.patio-cont.ativo span{font-weight:700}
      Orçamento enviado sem resposta não fica esquecido: lista do mais antigo,
      cobrança no WhatsApp com mensagem pronta, desfechos (pediu prazo /
      perdido com motivo) e resultado do mês. Campos novos pequenos no
-     orçamento: cobradoEm, lembrarEm, perdidoMotivo, perdidoEm (preservados
+     orçamento: cobradoEm, lembrarEm, perdidoMotivo, perdidoEm e
+     whatsappAbertoEm (preservados
      em coletarDadosOrcamento; null quando vazios, nunca undefined). -->
 <style>
 #modalPendentes{display:none;position:fixed;inset:0;z-index:1200;background:#f1f5f9;overflow:auto}
@@ -13462,7 +13880,7 @@ button.patio-cont.ativo span{font-weight:700}
 </style>
 <div id="modalPendentes" role="dialog" aria-modal="true" aria-label="Orçamentos pendentes">
  <div class="pend-card">
-  <div class="pend-topo"><div><h2>Orçamentos pendentes</h2><p>Enviados e ainda sem resposta — do mais antigo pro mais novo.</p></div>
+  <div class="pend-topo"><div><h2>Orçamentos pendentes</h2><p>Sem aprovação registrada — do mais antigo pro mais novo. O selo mostra se já foi enviado.</p></div>
   <button type="button" class="pend-fechar" onclick="fecharPendentes()" aria-label="Fechar">&times;</button></div>
   <div id="pendConteudo"></div>
  </div>
@@ -13493,19 +13911,42 @@ button.patio-cont.ativo span{font-weight:700}
   var d1=new Date(agora||Date.now());d1.setHours(0,0,0,0);
   return Math.max(0,Math.round((d1-d0)/86400000));
  }
- function pendSelo(o,agora){
-  var dias=pendDiasEspera(o,agora);
-  if(dias===0)return {dias:dias,classe:'hoje',texto:'enviado hoje'};
-  if(dias===1)return {dias:dias,classe:'ontem',texto:'enviado ontem'};
-  return {dias:dias,classe:dias>=5?'vermelho':(dias>=3?'laranja':'ontem'),
-   texto:'enviado há '+dias+' dias'};
+ function pendDiasDesde(ts,agora){
+  var t=Number(ts);
+  if(!t||isNaN(t))return null;
+  var d0=new Date(t);d0.setHours(0,0,0,0);
+  var d1=new Date(agora||Date.now());d1.setHours(0,0,0,0);
+  return Math.max(0,Math.round((d1-d0)/86400000));
  }
+ function pendQuando(dias){
+  if(dias===0)return 'hoje';
+  if(dias===1)return 'ontem';
+  return 'há '+dias+' dias';
+ }
+ // Selo de envio verdadeiro (aprovado pelo Igor em 25/12/2026): todos
+ // continuam na lista; o selo só informa o envio. Prioridade: link de
+ // aprovação > WhatsApp comum aberto > sem envio registrado. A cor
+ // continua sendo a da espera (dias desde a criação do orçamento).
+ function pendSeloEnvio(o,agora){
+  var dias=pendDiasEspera(o,agora);
+  var classe=dias===0?'hoje':(dias>=5?'vermelho':(dias>=3?'laranja':'ontem'));
+  var dLink=o?pendDiasDesde(o.aprovacaoEnviadaEm,agora):null;
+  if(dLink!==null)return {dias:dias,classe:classe,tipo:'link',
+   texto:'Link enviado '+pendQuando(dLink)};
+  var dWhats=o?pendDiasDesde(o.whatsappAbertoEm,agora):null;
+  if(dWhats!==null)return {dias:dias,classe:classe,tipo:'whatsapp',
+   texto:'WhatsApp aberto '+pendQuando(dWhats)};
+  return {dias:dias,classe:classe,tipo:'sem-envio',
+   texto:'Sem envio registrado · criado '+pendQuando(dias)};
+ }
+ function pendSelo(o,agora){return pendSeloEnvio(o,agora);}
  // Pendente: orçamento sem aprovação registrada (aprovado/recusado),
  // não perdido, e sem lembrete futuro (lembrarEm <= agora).
  function pendEhPendente(o,agora){
   if(!o||o.tipoDocumento!=='ORÇAMENTO')return false;
   if(o.aprovacaoStatus==='aprovado'||o.aprovacaoStatus==='recusado')return false;
   if(o.perdidoEm||o.perdidoMotivo)return false;
+  if(o.arquivadoEm)return false;
   if(o.lembrarEm&&Number(o.lembrarEm)>(agora||Date.now()))return false;
   return true;
  }
@@ -13638,7 +14079,7 @@ button.patio-cont.ativo span{font-weight:700}
   if(lista.length){
    html+=lista.map(pendCard).join('');
   }else{
-   html+='<div class="pend-vazio">Nenhum orçamento pendente.<br>Orçamento enviado sem resposta aparece aqui pra cobrar.</div>';
+   html+='<div class="pend-vazio">Nenhum orçamento pendente.<br>Orçamento sem aprovação registrada aparece aqui pra cobrar.</div>';
   }
   var r=pendResultadoMes(hist);
   html+='<div class="pend-secao"><h3>Resultado do mês</h3>';
@@ -13697,6 +14138,7 @@ button.patio-cont.ativo span{font-weight:700}
   var msg=campo?campo.value.trim():pendMensagem(o);
   if(!msg){alert('A mensagem está vazia.');return;}
   o.cobradoEm=Date.now();
+  o.whatsappAbertoEm=o.cobradoEm;
   pendSalvar(o);
   window.open('https://wa.me/55'+tel+'?text='+encodeURIComponent(msg),'_blank');
   pendAberto=null;pendDesfecho=String(id);
@@ -13730,7 +14172,7 @@ button.patio-cont.ativo span{font-weight:700}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){atualizarBadgePendentes();});
  else atualizarBadgePendentes();
  // Exposto só para teste da lógica.
- window._pendTeste={lista:pendLista,ehPendente:pendEhPendente,selo:pendSelo,
+ window._pendTeste={lista:pendLista,ehPendente:pendEhPendente,selo:pendSelo,seloEnvio:pendSeloEnvio,diasDesde:pendDiasDesde,
   diasEspera:pendDiasEspera,resultadoMes:pendResultadoMes,mensagem:pendMensagem};
 })();
 </script>

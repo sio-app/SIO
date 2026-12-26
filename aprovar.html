@@ -72,6 +72,11 @@
   .chk-desenho { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
   .chk-ponto { position: absolute; z-index: 2; width: 14px; height: 14px; border-radius: 50%; background: #dc2626; color: #fff; font-size: 9px; font-weight: 800; display: flex; align-items: center; justify-content: center; transform: translate(-50%, -50%); border: 1.5px solid #fff; box-shadow: 0 1px 3px rgba(15,23,42,.35); }
   .chk-sem-avaria { position: absolute; z-index: 2; left: 50%; bottom: 5px; transform: translateX(-50%); white-space: nowrap; font-size: 10px; font-weight: 700; color: #64748b; background: rgba(255,255,255,.88); border-radius: 999px; padding: 2px 7px; }
+  .chk-fotos { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .chk-foto { width: 100%; aspect-ratio: 1/1; object-fit: cover; border-radius: 10px; border: 1px solid #e2e8f0; cursor: pointer; display: block; }
+  .chk-fotos-carregando { grid-column: 1 / -1; font-size: 13px; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 12px; }
+  .chk-foto-ampliada { position: fixed; inset: 0; background: rgba(15,23,42,.92); z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; cursor: pointer; }
+  .chk-foto-ampliada img { max-width: 100%; max-height: 100%; border-radius: 10px; }
   .chk-obs { font-size: 14px; line-height: 1.55; color: #334155; border: 1px solid #e2e8f0; border-radius: 10px; padding: 11px 12px; margin-bottom: 12px; white-space: pre-wrap; }
 </style>
 </head>
@@ -167,9 +172,9 @@ function rotuloDoc() {
 }
 function textoAvisoLink() {
   if (ehChecklist()) {
-    return 'Confira o checklist de entrada do seu veículo: KM, combustível e as avarias registradas. '
+    return 'Confira o checklist de entrada do seu veículo: KM, combustível, as avarias e as fotos registradas. '
       + 'Se estiver tudo certo, confirme e assine. Se discordar de algo, conte o motivo e assine a discordância. '
-      + 'As fotos das avarias vão no PDF que a oficina encaminha depois da assinatura. Este link vale por 24 horas.';
+      + 'As fotos ficam neste link só por tempo limitado; depois da assinatura, a oficina encaminha o PDF com as fotos pelo WhatsApp. Este link vale por 24 horas.';
   }
   if (temGrupo('complemento') && temGrupo('reavaliacao')) {
     return 'Este link tem o complemento do orçamento e, separado abaixo, um item não autorizado anteriormente para você reavaliar. '
@@ -342,7 +347,7 @@ function desenharFormularioChecklist() {
     '</div>';
   if (chk.modelo) html += '<div class="dados">Modelo de checklist: <b>' + esc(chk.modelo) + '</b></div>';
   html += '<div class="secao-titulo">Avarias registradas</div>' +
-    '<div class="secao-ajuda">Desenho de cada vista do veículo com os pontos marcados do jeito que foram registrados na oficina. As fotos das avarias vão no PDF depois da assinatura.</div>' +
+    '<div class="secao-ajuda">Desenho de cada vista do veículo com os pontos marcados do jeito que foram registrados na oficina.</div>' +
     '<div class="chk-vistas">';
   vistas.forEach(function(vista) {
     const pontos = avarias.filter(function(a) { return a && a.vista === vista; });
@@ -360,6 +365,12 @@ function desenharFormularioChecklist() {
   html += '</div>';
   if (chk.observacoes) {
     html += '<div class="secao-titulo">Observações</div><div class="chk-obs">' + esc(chk.observacoes) + '</div>';
+  }
+  const totalFotos = Math.min(200, Math.max(0, Number(chk.totalFotos) || 0));
+  if (totalFotos > 0) {
+    html += '<div class="secao-titulo">Fotos do veículo (' + totalFotos + ')</div>' +
+      '<div class="secao-ajuda">Confira as fotos registradas na oficina. Elas ficam neste link só por tempo limitado; a prova definitiva é o PDF que a oficina encaminha pelo WhatsApp depois da assinatura. Toque numa foto para ampliar.</div>' +
+      '<div class="chk-fotos" id="chkFotos"><div class="chk-fotos-carregando">Carregando fotos...</div></div>';
   }
   assinaturaDesenhada = false; assinaturaAtiva = false; assinaturaPontos = []; assinaturaDistancia = 0;
   html += htmlAssinatura('Toque no quadro para ativar e assine com o dedo — a assinatura vale para confirmar ou para discordar. Rolar a página por cima do quadro desativado não risca nada. No computador, assine com o mouse.') +
@@ -380,6 +391,40 @@ function desenharFormularioChecklist() {
   document.getElementById('motivoRecusa').addEventListener('input', atualizarTotal);
   document.getElementById('btnConfirmarRecusa').addEventListener('click', recusar);
   atualizarTotal();
+  if (totalFotos > 0) carregarFotosChecklist(totalFotos);
+}
+async function carregarFotosChecklist(totalFotos) {
+  const area = document.getElementById('chkFotos');
+  if (!area) return;
+  try {
+    const snaps = await Promise.all(Array.from({ length: totalFotos }, function(_, i) {
+      return getDoc(doc(db, 'aprovacoes', token, 'fotosTemp', String(i)));
+    }));
+    const fotos = snaps.map(function(snap) {
+      const d = snap.exists() ? (snap.data() || {}) : {};
+      return (typeof d.foto === 'string' && d.foto.indexOf('data:image/jpeg;base64,') === 0) ? d.foto : null;
+    }).filter(Boolean);
+    if (!fotos.length) {
+      area.innerHTML = '<div class="chk-fotos-carregando">As fotos temporárias já expiraram. Peça o PDF do checklist à oficina pelo WhatsApp.</div>';
+      return;
+    }
+    area.innerHTML = fotos.map(function(foto, i) {
+      return '<img class="chk-foto" src="' + foto + '" alt="Foto ' + (i + 1) + ' do veículo" data-foto="' + i + '">';
+    }).join('');
+    area.querySelectorAll('.chk-foto').forEach(function(img) {
+      img.addEventListener('click', function() { ampliarFotoChecklist(img.src); });
+    });
+  } catch (e) {
+    console.error(e);
+    area.innerHTML = '<div class="chk-fotos-carregando">Não foi possível carregar as fotos. Verifique sua internet e abra o link novamente.</div>';
+  }
+}
+function ampliarFotoChecklist(src) {
+  const fundo = document.createElement('div');
+  fundo.className = 'chk-foto-ampliada';
+  fundo.innerHTML = '<img src="' + src + '" alt="Foto ampliada do veículo">';
+  fundo.addEventListener('click', function() { fundo.remove(); });
+  document.body.appendChild(fundo);
 }
 function desenharFormulario() {
   if (ehChecklist()) { desenharFormularioChecklist(); return; }
