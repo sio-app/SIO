@@ -2297,6 +2297,7 @@ body.sio-menu-aberto{overflow:hidden}
 .oleo-contador{font-weight:700}
 .oleo-vazio{text-align:center;color:#64748b;padding:28px 12px;font-size:14px;line-height:1.5}
 </style>
+
 </head>
 <body>
 <!-- ABERTURA (SPLASH) DO SIO: aparece uma vez a cada vez que o aplicativo é aberto -->
@@ -3549,15 +3550,18 @@ body.sio-menu-aberto{overflow:hidden}
             ]);
             const acessos = [];
             snapAcessos.forEach(d => acessos.push(Object.assign({ uid: d.id }, d.data())));
+            window._equipeAcessos = acessos;
             const emailsComAcesso = new Set(acessos.map(a => String(a.email || '').toLowerCase()));
             let html = '';
             acessos.forEach(a => {
                 html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #e2e8f0;">'
                     + '<div><b>' + escapeHtml(a.nome || 'Funcionário') + '</b><br><span style="font-size:13px;color:#64748b;">' + escapeHtml(a.email || '') + ' · ' + equipeStatusTexto(a.status) + '</span></div>'
+                    + '<div style="display:flex;flex-direction:column;gap:6px;flex:0 0 auto;">'
                     + (a.status !== 'desativado'
                         ? '<button type="button" class="hist-btn hist-btn-danger" onclick="desativarAcessoEquipe(\'' + a.uid + '\')">Desativar</button>'
                         : '')
-                    + '</div>';
+                    + '<button type="button" class="hist-btn hist-btn-danger" onclick="excluirFuncionarioEquipe(\'' + a.uid + '\')">Excluir</button>'
+                    + '</div></div>';
             });
             snapConvites.forEach(d => {
                 const c = d.data() || {};
@@ -3622,6 +3626,32 @@ body.sio-menu-aberto{overflow:hidden}
         } catch (e) {
             console.error('Erro ao cancelar convite:', e);
             alert('Não foi possível cancelar o convite. Verifique a conexão.');
+        }
+    }
+
+    async function excluirFuncionarioEquipe(uidFuncionario) {
+        if (ehOrcamentista()) return;
+        const a = (window._equipeAcessos || []).find(x => x.uid === uidFuncionario) || {};
+        const nome = a.nome || a.email || 'este funcionário';
+        if (!confirm('Excluir DEFINITIVAMENTE ' + nome + ' (' + (a.email || 'sem e-mail') + ')?\n\nIsso apaga o acesso e o convite dele, é irreversível, ele não entra mais e o e-mail fica livre para um novo convite (desta ou de outra oficina).\n\nOs orçamentos, OS e demais dados da oficina feitos por ele NÃO são apagados — some só o registro de acesso do funcionário.\n\nSe ele estava ativo, o adicional dele sai da mensalidade na próxima sincronização do painel de assinaturas.')) return;
+        try {
+            const { doc, getDoc, deleteDoc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+            const chaveConvite = a.conviteId || (a.email ? window.sioEmailChave(a.email) : '');
+            let conviteRestou = false;
+            if (chaveConvite) {
+                try {
+                    const conviteSnap = await getDoc(doc(window.firebaseDb, 'convites', chaveConvite));
+                    if (conviteSnap.exists()) await deleteDoc(doc(window.firebaseDb, 'convites', chaveConvite));
+                } catch (eConvite) { conviteRestou = true; console.warn('Convite não excluído:', eConvite); }
+            }
+            await deleteDoc(doc(window.firebaseDb, 'acessos', uidFuncionario));
+            alert(conviteRestou
+                ? 'Acesso excluído, mas o convite deste e-mail não pôde ser apagado. Se ele reaparecer na lista, cancele o convite para liberar o e-mail.'
+                : 'Funcionário excluído definitivamente. O e-mail está livre para um novo convite.');
+            renderizarEquipe();
+        } catch (e) {
+            console.error('Erro ao excluir funcionário:', e);
+            alert('Não foi possível excluir. Verifique a conexão e se as regras do Firestore já foram atualizadas.');
         }
     }
 
@@ -8464,8 +8494,8 @@ body.sio-menu-aberto{overflow:hidden}
         const equivalentes = {
             DIANTEIRA: 'DIANT', DIANTEIRO: 'DIANT', DIANTEIRAS: 'DIANT', DIANTEIROS: 'DIANT',
             TRASEIRA: 'TRAS', TRASEIRO: 'TRAS', TRASEIRAS: 'TRAS', TRASEIROS: 'TRAS',
-            DIREITA: 'DIR', DIREITO: 'DIR', DIREITAS: 'DIR', DIREITOS: 'DIR',
-            ESQUERDA: 'ESQ', ESQUERDO: 'ESQ', ESQUERDAS: 'ESQ', ESQUERDOS: 'ESQ',
+            DIREITA: 'DIR', DIREITO: 'DIR', DIREITAS: 'DIR', DIREITOS: 'DIR', DITEITA: 'DIR', DIRETIA: 'DIR',
+            ESQUERDA: 'ESQ', ESQUERDO: 'ESQ', ESQUERDAS: 'ESQ', ESQUERDOS: 'ESQ', ESQUEDA: 'ESQ', ESQUERAD: 'ESQ',
             FAROIS: 'FAROL'
         };
         const ignorar = ['DE', 'DA', 'DO', 'DAS', 'DOS', 'E', 'A', 'O', 'AS', 'OS', 'UM', 'UMA'];
@@ -8501,7 +8531,15 @@ body.sio-menu-aberto{overflow:hidden}
         registrosTempario.forEach(function(r) {
             if (r.chaves.length === consulta.length && r.chaves.every(function(x) { return consulta.indexOf(x) !== -1; }) && ids.indexOf(r.id) === -1) ids.push(r.id);
         });
-        return ids.length === 1 ? ids[0] : null;
+        if (ids.length === 1) return ids[0];
+        if (ids.length > 1) return null;
+        // Nome incompleto que só combina com uma peça da tabela (ex.: PARALAMA ESQUERDO
+        // = PARALAMA DIANT ESQ): mesma regra das horas padrão, para a cascata reconhecer.
+        const parciais = [];
+        registrosTempario.forEach(function(r) {
+            if (consulta.every(function(x) { return r.chaves.indexOf(x) !== -1; }) && parciais.indexOf(r.id) === -1) parciais.push(r.id);
+        });
+        return parciais.length === 1 ? parciais[0] : null;
     }
 
     // Acha a peça da tabela pelo nome digitado ou falado; devolve { ri, pintura, riSozinho } ou null se não reconhecer (ou se for ambíguo)
