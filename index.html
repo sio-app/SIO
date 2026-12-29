@@ -12684,11 +12684,19 @@ button.patio-cont.ativo span{font-weight:700}
 .patio-peca-item.pendente{background:#fefce8;border-color:#fde68a}
 .patio-peca-item.pendente .caixa{border-color:#eab308;background:#fef9c3;color:#a16207}
 .patio-peca-item.pendente .estado{color:#a16207}
-.patio-peca-linha{display:flex;gap:6px;align-items:stretch;width:100%;box-sizing:border-box}
-.patio-peca-linha .patio-peca-item{flex:1 1 auto;width:auto;min-width:0;box-sizing:border-box}
-.patio-peca-item .nome{min-width:0;overflow-wrap:anywhere}
-.patio-nao-impede-btn{flex:0 0 auto;border:1px solid #fde68a;background:#fef9c3;color:#854d0e;border-radius:10px;padding:6px 10px;font-size:12px;font-weight:800;font-family:inherit;cursor:pointer}
-.patio-nao-impede-btn.ativo{background:#eab308;color:#fff;border-color:#eab308}
+.patio-peca-item{box-sizing:border-box}
+.patio-peca-item .nome{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
+.patio-peca-item .estado{flex:0 0 auto}
+#modalOpcoesPeca{display:none;position:fixed;inset:0;z-index:2147482300;background:rgba(15,23,42,.55);padding:18px 12px;box-sizing:border-box}
+.opcoes-peca-caixa{max-width:420px;margin:12vh auto 0;background:#fff;border-radius:16px;padding:16px;box-sizing:border-box}
+.opcoes-peca-caixa h3{margin:0 0 4px;font-size:17px;color:#1e293b;overflow-wrap:break-word}
+.opcoes-peca-caixa p{margin:0 0 8px;font-size:13px;color:#64748b}
+.opcao-peca{display:block;width:100%;text-align:left;border:2px solid #e2e8f0;background:#fff;border-radius:12px;padding:14px;margin-top:10px;cursor:pointer;font-family:inherit;font-size:15px;font-weight:700;color:#334155;box-sizing:border-box}
+.opcao-peca span{display:block;font-size:12px;font-weight:400;color:#64748b;margin-top:2px}
+.opcao-peca.atual{border-color:#2563EB;background:#eff6ff}
+.opcao-peca.chegou{border-color:#bbf7d0}.opcao-peca.chegou.atual{border-color:#22C55E;background:#f0fdf4}
+.opcao-peca.naoimpede{border-color:#fde68a}.opcao-peca.naoimpede.atual{border-color:#eab308;background:#fefce8}
+.opcao-peca.cancelar{text-align:center;color:#64748b}
 .patio-pendente-selo{display:inline-block;background:#fef9c3;color:#854d0e;border:1px solid #fde68a;font-size:12px;font-weight:800;border-radius:999px;padding:4px 11px;margin-top:8px;margin-right:6px}
 .patio-pendencias{margin-top:12px;border:1px solid #fde68a;background:#fefce8;border-radius:12px;padding:12px}
 .patio-pendencias b{color:#854d0e}
@@ -13209,17 +13217,15 @@ button.patio-cont.ativo span{font-weight:700}
   if(!peca&&o.patioStatus!=='aguardando_peca')return '';
   var pecas=pecasAguardadasDe(o);
   var chegaram=pecas.filter(function(x){return x.chegou;}).length;
-  var html='<div class="patio-peca-info"><b>Peças aguardadas</b> — toque na peça quando ela chegar; ela fica na lista como Chegou. Marcou errado? Toque de novo para desmarcar. Peça que não trava o reparo (emblema, friso): toque em <b>Não impede</b>.'
+  var html='<div class="patio-peca-info"><b>Peças aguardadas</b> — toque numa peça para escolher: <b>Chegou</b>, <b>Não impede</b> (emblema, friso — não trava o reparo) ou <b>Aguardando</b>.'
    +(peca&&peca.previsao?'<br><b>Previsão de chegada:</b> '+escapeHtml(fmtDataPeca(peca.previsao)):'');
   if(pecas.length){
    html+='<div class="patio-peca-lista">'
     +pecas.map(function(x,i){
       var pend=!x.chegou&&x.naoImpede;
-      return '<div class="patio-peca-linha"><button type="button" class="patio-peca-item'+(x.chegou?' chegou':(pend?' pendente':''))+'" onclick="patioAlternarPecaChegou('+idx+','+i+')" aria-pressed="'+x.chegou+'">'
+      return '<button type="button" class="patio-peca-item'+(x.chegou?' chegou':(pend?' pendente':''))+'" onclick="patioAbrirOpcoesPeca('+idx+','+i+')">'
        +'<span class="caixa">'+(x.chegou?'✓':(pend?'!':''))+'</span><span class="nome">'+escapeHtml(x.descricao)+'</span>'
-       +'<span class="estado">'+(x.chegou?'Chegou':(pend?'Pendente · não impede':'Aguardando'))+'</span></button>'
-       +(!x.chegou?'<button type="button" class="patio-nao-impede-btn'+(pend?' ativo':'')+'" onclick="patioAlternarNaoImpede('+idx+','+i+')">'+(pend?'Impede':'Não impede')+'</button>':'')
-       +'</div>';
+       +'<span class="estado">'+(x.chegou?'Chegou':(pend?'Pendente · não impede':'Aguardando'))+'</span></button>';
      }).join('')
     +'</div>'
     +'<div class="patio-peca-progresso">'+chegaram+' de '+pecas.length+(pecas.length===1?' peça chegou':' peças chegaram')+(pecasPendentesDe(o).length?' · '+pecasPendentesDe(o).length+' pendente(s) que não impede(m)':'')+'</div>';
@@ -13270,27 +13276,40 @@ button.patio-cont.ativo span{font-weight:700}
   o.patioAtualizadoEm=Date.now();
   salvar(o);abrirPatio();
  };
- // Toque na peça: chegou <-> não chegou (dá baixa e desfaz se marcou errado).
- window.patioAlternarPecaChegou=function(idx,i){
+ // Toque na peça abre as opções (Chegou / Não impede / Aguardando).
+ window.patioAbrirOpcoesPeca=function(idx,i){
   var o=pegar(idx);if(!o)return;
   var pecas=pecasAguardadasDe(o);
   if(!pecas[i])return;
-  pecas[i].chegou=!pecas[i].chegou;if(pecas[i].chegou)pecas[i].naoImpede=false;
-  gravarPecas(o,pecas);
-  // Faltando peça = Aguardando peça. Todas chegaram NÃO avança sozinho:
-  // fica em Aguardando peça até o toque explícito em Todas chegaram.
-  if(o.patioStatus==='aguardando'||o.patioStatus==='aguardando_peca')o.patioStatus='aguardando_peca';
-  o.patioAtualizadoEm=Date.now();
-  salvar(o);abrirPatio();
+  var x=pecas[i];
+  var atual=x.chegou?'chegou':(x.naoImpede?'naoimpede':'aguardando');
+  var m=document.getElementById('modalOpcoesPeca');
+  if(!m){m=document.createElement('div');m.id='modalOpcoesPeca';document.body.appendChild(m);}
+  function op(estado,classe,titulo,desc){
+   return '<button type="button" class="opcao-peca '+classe+(atual===estado?' atual':'')+'" onclick="patioDefinirEstadoPeca('+idx+','+i+',\''+estado+'\')">'+titulo+(atual===estado?' ✓':'')+'<span>'+desc+'</span></button>';
+  }
+  m.innerHTML='<div class="opcoes-peca-caixa"><h3>'+escapeHtml(x.descricao)+'</h3><p>Como está esta peça?</p>'
+   +op('chegou','chegou','✓ Chegou','A peça já está na oficina.')
+   +op('naoimpede','naoimpede','! Não impede','Falta, mas não trava o reparo nem a entrega (emblema, friso). Fica pendente.')
+   +op('aguardando','','Aguardando','Falta e impede iniciar o serviço.')
+   +'<button type="button" class="opcao-peca cancelar" onclick="patioFecharOpcoesPeca()">Cancelar</button></div>';
+  m.style.display='block';
+  m.onclick=function(ev){if(ev.target===m)patioFecharOpcoesPeca();};
  };
- window.patioAlternarNaoImpede=function(idx,i){
+ window.patioFecharOpcoesPeca=function(){
+  var m=document.getElementById('modalOpcoesPeca');
+  if(m)m.style.display='none';
+ };
+ window.patioDefinirEstadoPeca=function(idx,i,estado){
   var o=pegar(idx);if(!o)return;
   var pecas=pecasAguardadasDe(o);
-  if(!pecas[i]||pecas[i].chegou)return;
-  pecas[i].naoImpede=!pecas[i].naoImpede;
+  if(!pecas[i])return;
+  pecas[i].chegou=(estado==='chegou');
+  pecas[i].naoImpede=(estado==='naoimpede');
   gravarPecas(o,pecas);
   if(o.patioStatus==='aguardando'||o.patioStatus==='aguardando_peca')o.patioStatus='aguardando_peca';
   o.patioAtualizadoEm=Date.now();
+  patioFecharOpcoesPeca();
   salvar(o);abrirPatio();
  };
  function htmlPrazo(o,idx){
@@ -13424,8 +13443,8 @@ button.patio-cont.ativo span{font-weight:700}
      return '<div style="margin-top:10px"><b>'+escapeHtml((o.veiculo||'Veículo')+(o.placa?' · '+o.placa:''))+'</b> · '+escapeHtml(o.cliente||'Cliente')
       +pecasAguardadasDe(o).map(function(x,i){
         if(x.chegou||!x.naoImpede)return '';
-        return '<div class="patio-peca-linha" style="margin-top:6px"><span class="patio-peca-item pendente" style="cursor:default"><span class="caixa">!</span><span class="nome">'+escapeHtml(x.descricao)+'</span><span class="estado">Pendente</span></span>'
-         +'<button type="button" class="patio-nao-impede-btn" onclick="patioPendenciaChegou('+pi+','+i+')">Chegou</button></div>';
+        return '<div style="margin-top:6px"><span class="patio-peca-item pendente" style="cursor:default"><span class="caixa">!</span><span class="nome">'+escapeHtml(x.descricao)+'</span><span class="estado">Pendente</span></span>'
+         +'<button type="button" class="opcao-peca chegou" style="margin-top:6px;text-align:center" onclick="patioPendenciaChegou('+pi+','+i+')">✓ Chegou — chamar cliente</button></div>';
       }).join('')+'</div>';
    }).join('')+'</div>';
  }
