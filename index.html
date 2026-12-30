@@ -2311,6 +2311,13 @@ body.sio-menu-aberto{overflow:hidden}
 .oleo-reenviar{display:block;width:100%;margin-top:10px;padding:11px;border:1px solid #22c55e;border-radius:10px;background:#fff;color:#15803d;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit}
 .oleo-contador{font-weight:700}
 .oleo-vazio{text-align:center;color:#64748b;padding:28px 12px;font-size:14px;line-height:1.5}
+.oleo-acoes{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.oleo-acoes button{flex:1 1 30%;min-width:96px;padding:11px 8px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit}
+.oleo-whats{border:1px solid #22c55e;background:#22c55e;color:#fff}.oleo-avisado-btn{border:1px solid #2563eb;background:#fff;color:#2563eb}.oleo-adiar{border:1px solid #cbd5e1;background:#fff;color:#475569}
+.oleo-status.vencido{background:#fee2e2;color:#b91c1c}.oleo-status.semana{background:#fef9c3;color:#854d0e}
+.oleo-item.vencido{background:#fff;border-color:#fca5a5}.oleo-item.semana{background:#fff;border-color:#fde68a}
+.oleo-manual{margin-top:16px;border:1px dashed #cbd5e1;border-radius:14px;padding:14px;background:#fff}.oleo-manual h3{margin:0 0 4px;font-size:15px;color:#1e293b}.oleo-manual p{margin:0 0 10px;font-size:12px;color:#64748b;line-height:1.4}
+.oleo-manual-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.oleo-manual input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-family:inherit;font-size:14px}
+.oleo-manual button{width:100%;margin-top:10px;padding:11px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-weight:700;cursor:pointer;font-family:inherit}
 </style>
 
 </head>
@@ -3968,6 +3975,7 @@ body.sio-menu-aberto{overflow:hidden}
             novaCfg.senhaFatSalt = cfgSenha.senhaFatSalt || '';
             novaCfg.colaboradores = normalizarColaboradores(cfgSenha.colaboradores);
             novaCfg.diasFechados = normalizarDiasFechados(cfgSenha.diasFechados);
+            novaCfg.avisosManutencao = Array.isArray(cfgSenha.avisosManutencao) ? cfgSenha.avisosManutencao : [];
             localStorage.setItem(chaveLS('config_oficina_sistema'), JSON.stringify(novaCfg));
             carregarConfigOficinaNaTela();
             fecharConfigOficina();
@@ -12481,7 +12489,7 @@ QRCode.createBytes = function(buffer, rsBlocks) {
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirPatio()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.5-5A2 2 0 0 1 8.4 9.5h7.2a2 2 0 0 1 1.9 1.5L19 16"/><path d="M3 16h18v3h-2.5"/><path d="M3 19h2.5"/><circle cx="7.5" cy="19" r="1.6"/><circle cx="16.5" cy="19" r="1.6"/></svg>Pátio</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirAprovacoes()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>Aprovações <span id="badgeAprovacoes" class="sio-menu-badge" style="display:none">0</span></button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirHistoricoVeiculo()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h.01M11 9h.01M15 9h.01M7 13h10"/></svg>Histórico do veículo</button>
-    <button type="button" class="sio-menu-item sio-menu-oleo" onclick="fecharMenuLateralSio();abrirLembretesOleo()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.2 6 11a6 6 0 0 1-12 0c0-4.8 6-11 6-11z"/></svg>Lembretes de óleo <span id="badgeLembretesOleo" class="sio-menu-badge" style="display:none">0</span></button>
+    <button type="button" class="sio-menu-item sio-menu-oleo" onclick="fecharMenuLateralSio();abrirLembretesOleo()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.2 6 11a6 6 0 0 1-12 0c0-4.8 6-11 6-11z"/></svg>Avisos de manutenção <span id="badgeLembretesOleo" class="sio-menu-badge" style="display:none">0</span></button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirAutopecas()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Autopeças (cotação)</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirChatSio()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M9.5 10a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.8-1.1 1.6"/><circle cx="12" cy="16.6" r=".6" fill="currentColor"/></svg>Ajuda</button>
     <button type="button" class="sio-menu-item" onclick="fecharMenuLateralSio();abrirClientes()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>Cadastro de cliente</button>
@@ -12502,10 +12510,23 @@ QRCode.createBytes = function(buffer, rsBlocks) {
 })();
 </script>
 
-<div id="modalLembretesOleo" role="dialog" aria-modal="true" aria-label="Lembretes de troca de óleo">
+<div id="modalLembretesOleo" role="dialog" aria-modal="true" aria-label="Avisos de manutenção">
  <div class="oleo-card">
-  <div class="oleo-topo"><div><h2>Lembretes de óleo</h2><p>Toda Ordem de Serviço com troca de óleo/filtro entra aqui na hora. Em cinza, ainda está aguardando e não dá para contatar; ao completar 6 meses fica verde e o toque abre o WhatsApp do cliente. Depois de enviar, confirme em “Avisou o cliente?” e ele volta a ficar cinza até os 9 meses, quando fica verde de novo para a segunda chamada.</p></div><button type="button" class="oleo-fechar" onclick="fecharLembretesOleo()" aria-label="Fechar">&times;</button></div>
+  <div class="oleo-topo"><div><h2>Avisos de manutenção</h2><p>Quem está vencido ou vence nos próximos 7 dias (troca de óleo/filtro: 6 meses e segunda chamada aos 9 meses, mais avisos manuais). Toque em WhatsApp para enviar a mensagem pronta, depois em “Marcar avisado” para sair da lista, ou “Adiar 30 dias”. Nada é enviado sozinho.</p></div><button type="button" class="oleo-fechar" onclick="fecharLembretesOleo()" aria-label="Fechar">&times;</button></div>
   <div id="listaLembretesOleo"></div>
+  <div class="oleo-manual">
+   <h3>Adicionar aviso manual</h3><p>Para revisão ou outra manutenção com data marcada. Fica guardado na configuração da oficina, sem custo extra.</p>
+   <div class="oleo-manual-grid">
+    <input id="avisoManualCliente" placeholder="Cliente">
+    <input id="avisoManualTelefone" placeholder="Telefone (WhatsApp)" inputmode="tel">
+    <input id="avisoManualVeiculo" placeholder="Veículo">
+    <input id="avisoManualPlaca" placeholder="Placa">
+    <input id="avisoManualServico" placeholder="Serviço (ex.: revisão)">
+    <input id="avisoManualKm" placeholder="Km (opcional)" inputmode="numeric">
+    <input id="avisoManualData" type="date" aria-label="Data do aviso">
+   </div>
+   <button type="button" onclick="adicionarAvisoManual()">Adicionar aviso</button>
+  </div>
  </div>
 </div>
 <script>
@@ -12519,75 +12540,119 @@ QRCode.createBytes = function(buffer, rsBlocks) {
  function dataRegistro(o){var v=o.dataOS||o.data||'';var m=String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);return m?new Date(+m[1],+m[2]-1,+m[3]):null;}
  function addMeses(d,n){var x=new Date(d.getFullYear(),d.getMonth()+n,d.getDate());if(x.getDate()!==d.getDate())x.setDate(0);return x;}
  function fmt(d){return d?d.toLocaleDateString('pt-BR'):'';}
+ function hoje0(){var h=new Date();h.setHours(0,0,0,0);return h;}
  function registros(){
-  if(typeof lerHistorico!=='function')return [];
-  var lista=lerHistorico().filter(function(o){return o&&o.tipoDocumento==='ORDEM DE SERVIÇO'&&(o.itens||[]).some(function(i){return ehOleoMotor(i&&i.descricao);});}).map(function(o){return {o:o,data:dataRegistro(o)};}).filter(function(x){return x.data;}).sort(function(a,b){return a.data-b.data;});
-  var ultimaPorPlaca={};lista.forEach(function(x){ultimaPorPlaca[norm(x.o.placa)]=x;});
-  var hoje=new Date();hoje.setHours(0,0,0,0);
-  lista.forEach(function(x){
-   x.seis=addMeses(x.data,6);x.nove=addMeses(x.data,9);x.atual=ultimaPorPlaca[norm(x.o.placa)]===x;
-   var aviso=x.o.oleoAviso||{};
-   x.etapa=hoje>=x.nove?'9':'6';
-   x.clicou=!!aviso['clicou'+x.etapa];x.avisado=!!aviso['avisado'+x.etapa];x.avisadoEm=aviso['avisado'+x.etapa]||null;
-   x.estado=!x.atual?'substituido':(hoje>=x.nove?(aviso.avisado9?'avisado':'nove'):(hoje>=x.seis?(aviso.avisado6?'aguardando9':'devido'):'aguardando'));
+  var hoje=hoje0(),janela=new Date(hoje.getTime()+7*86400000);
+  var lista=[];
+  if(typeof lerHistorico==='function'){
+   var os=lerHistorico().filter(function(o){return o&&o.tipoDocumento==='ORDEM DE SERVIÇO'&&(o.itens||[]).some(function(i){return ehOleoMotor(i&&i.descricao);});}).map(function(o){return {o:o,data:dataRegistro(o)};}).filter(function(x){return x.data;}).sort(function(a,b){return a.data-b.data;});
+   var ultimaPorPlaca={};os.forEach(function(x){ultimaPorPlaca[norm(x.o.placa)]=x;});
+   os.forEach(function(x){
+    if(ultimaPorPlaca[norm(x.o.placa)]!==x)return;
+    var seis=addMeses(x.data,6),nove=addMeses(x.data,9),aviso=x.o.oleoAviso||{};
+    var etapa=(hoje>=nove||(aviso.avisado6&&nove<=janela))?'9':'6';
+    if(aviso['avisado'+etapa])return;
+    var venc=etapa==='9'?nove:seis;
+    var adiado=aviso['adiado'+etapa]?new Date(aviso['adiado'+etapa]):null;
+    var liberado=(adiado&&adiado>venc)?adiado:venc;
+    if(liberado>janela)return;
+    lista.push({tipo:'oleo',o:x.o,data:x.data,etapa:etapa,vencimento:venc,liberado:liberado,servico:'Troca de óleo/filtro',clicou:!!aviso['clicou'+etapa]});
+   });
+  }
+  var cfg=(typeof obterConfig==='function')?obterConfig():{};
+  (Array.isArray(cfg.avisosManutencao)?cfg.avisosManutencao:[]).forEach(function(a){
+   if(!a||a.avisadoEm)return;
+   var venc=a.data?new Date(a.data+'T00:00:00'):null;if(!venc||isNaN(venc))return;
+   var adiado=a.adiadoAte?new Date(a.adiadoAte):null;
+   var liberado=(adiado&&adiado>venc)?adiado:venc;
+   if(liberado>janela)return;
+   lista.push({tipo:'manual',manual:a,o:{cliente:a.cliente,telefone:a.telefone,veiculo:a.veiculo,placa:a.placa,km:a.km},data:null,etapa:'manual',vencimento:venc,liberado:liberado,servico:a.servico||'Manutenção',clicou:!!a.clicouEm});
   });
+  lista.sort(function(a,b){return a.liberado-b.liberado;});
   return lista;
  }
  window.atualizarBadgeLembretesOleo=function(){
   var b=document.getElementById('badgeLembretesOleo');if(!b)return;
-  var n=(typeof obterConfig==='function'&&obterConfig().perfil==='mecanica')?registros().filter(function(x){return x.estado==='devido'||x.estado==='nove';}).length:0;
+  var n=(typeof obterConfig==='function'&&obterConfig().perfil==='mecanica')?registros().length:0;
   b.textContent=n>99?'99+':String(n);b.style.display=n?'block':'none';
  };
  window.abrirLembretesOleo=function(){
-  var lista=registros(),el=document.getElementById('listaLembretesOleo');
-  var hoje=new Date();hoje.setHours(0,0,0,0);
-  if(!lista.length){el.innerHTML='<div class="oleo-vazio">Nenhum serviço de troca de óleo ou filtro de óleo encontrado nas Ordens de Serviço.</div>';}
+  var lista=registros(),el=document.getElementById('listaLembretesOleo'),hoje=hoje0();
+  if(!lista.length){el.innerHTML='<div class="oleo-vazio">Ninguém vencido nem vencendo nos próximos 7 dias. Quando uma troca de óleo completar 6 meses (ou faltar uma semana), o cliente aparece aqui.</div>';}
   else el.innerHTML=lista.map(function(x,idx){
-   var o=x.o,podeContatar=(x.estado==='devido'||x.estado==='nove');
-   var alvo=x.estado==='aguardando9'?x.nove:x.seis;
-   var faltam=Math.max(0,Math.ceil((alvo-hoje)/86400000));
-   var rotulo=x.estado==='nove'?'Lembrete · 9 meses':x.estado==='devido'?'Lembrete · 6 meses':x.estado==='aguardando'?'Aguardando':x.estado==='aguardando9'?'Cliente avisado':x.estado==='avisado'?'Cliente avisado':'Troca mais recente registrada';
-   var contador='';
-   if(x.estado==='aguardando')contador='<br><span class="oleo-contador">Faltam '+faltam+(faltam===1?' dia':' dias')+' para o lembrete ('+fmt(x.seis)+')</span>';
-   else if(x.estado==='aguardando9')contador='<br><span class="oleo-contador">Faltam '+faltam+(faltam===1?' dia':' dias')+' para o lembrete de 9 meses ('+fmt(x.nove)+')</span>';
-   else if(x.estado==='avisado')contador='<br><span class="oleo-contador">Segunda chamada feita'+(x.avisadoEm?' em '+fmt(new Date(x.avisadoEm)):'')+'</span>';
-   else if(podeContatar&&!x.clicou)contador='<br><span class="oleo-contador">Toque para contatar no WhatsApp</span>';
-   else if(podeContatar&&x.clicou)contador='<br><span class="oleo-contador">Se não enviou, toque em enviar novamente. Se enviou, confirme abaixo.</span>';
-   var conteudo='<span class="oleo-linha"><span class="oleo-cliente">'+escapeHtml(o.cliente||'Cliente')+'</span><span class="oleo-status '+x.estado+'">'+rotulo+'</span></span><span class="oleo-dados">'+escapeHtml(o.telefone||'Sem telefone')+'<br>'+escapeHtml((o.veiculo||'Veículo')+' · '+(o.placa||''))+'<br>Última troca: '+fmt(x.data)+(o.km?' · '+escapeHtml(o.km)+' km':'')+contador+'</span>';
-   if(podeContatar&&x.clicou)conteudo+='<button type="button" class="oleo-reenviar" onclick="event.stopPropagation();abrirWhatsAppLembreteOleo('+idx+')">Enviar mensagem novamente</button><button type="button" class="oleo-confirmar" onclick="event.stopPropagation();confirmarAvisoOleo('+idx+')">Avisou o cliente? Toque para confirmar</button>';
-   return podeContatar
-    ? '<div class="oleo-item '+x.estado+'" onclick="abrirWhatsAppLembreteOleo('+idx+')">'+conteudo+'</div>'
-    : '<div class="oleo-item '+x.estado+'">'+conteudo+'</div>';
+   var o=x.o,vencido=hoje>=x.liberado;
+   var dias=Math.round((x.liberado-hoje)/86400000);
+   var rotulo=vencido?(dias===0?'Vence hoje':'Vencido há '+(-dias)+(-dias===1?' dia':' dias')):('Vence em '+dias+(dias===1?' dia':' dias'));
+   var detalhe=x.tipo==='oleo'?('Última troca: '+fmt(x.data)+(o.km?' · '+escapeHtml(o.km)+' km':'')+' · '+(x.etapa==='9'?'segunda chamada (9 meses)':'6 meses')):('Aviso manual'+(o.km?' · '+escapeHtml(o.km)+' km':''));
+   return '<div class="oleo-item '+(vencido?'vencido':'semana')+'">'
+    +'<span class="oleo-linha"><span class="oleo-cliente">'+escapeHtml(o.cliente||'Cliente')+'</span><span class="oleo-status '+(vencido?'vencido':'semana')+'">'+rotulo+'</span></span>'
+    +'<span class="oleo-dados">'+escapeHtml(x.servico)+' · vencimento '+fmt(x.vencimento)+'<br>'+escapeHtml((o.veiculo||'Veículo')+(o.placa?' · '+o.placa:''))+'<br>'+escapeHtml(o.telefone||'Sem telefone')+'<br>'+detalhe+(x.clicou?'<br><span class="oleo-contador">WhatsApp já aberto — se enviou, marque avisado.</span>':'')+'</span>'
+    +'<span class="oleo-acoes"><button type="button" class="oleo-whats" onclick="abrirWhatsAppLembreteOleo('+idx+')">WhatsApp</button>'
+    +'<button type="button" class="oleo-avisado-btn" onclick="confirmarAvisoOleo('+idx+')">Marcar avisado</button>'
+    +'<button type="button" class="oleo-adiar" onclick="adiarAvisoManutencao('+idx+')">Adiar 30 dias</button></span></div>';
   }).join('');
   window._lembretesOleoLista=lista;
   document.getElementById('modalLembretesOleo').style.display='block';atualizarBadgeLembretesOleo();
  };
  window.fecharLembretesOleo=function(){document.getElementById('modalLembretesOleo').style.display='none';};
  window.abrirWhatsAppLembreteOleo=function(idx){
-  var x=(window._lembretesOleoLista||[])[idx];if(!x||(x.estado!=='devido'&&x.estado!=='nove'))return;var o=x.o;
+  var x=(window._lembretesOleoLista||[])[idx];if(!x)return;var o=x.o;
   var tel=String(o.telefone||'').replace(/\D/g,'');if(tel.length===10||tel.length===11)tel='55'+tel;
   if(tel.length<12){alert('Telefone do cliente inválido ou não informado.');return;}
   var cfg=(typeof obterConfig==='function')?obterConfig():{};var nome=String(o.cliente||'').trim().split(/\s+/)[0]||'';
-  var msg=x.etapa==='9'
-   ? 'Olá'+(nome?', '+nome:'')+'! Aqui é da '+(cfg.nome||'oficina')+'. Já se passaram 9 meses da última troca de óleo do seu '+(o.veiculo||'veículo')+(o.placa?' (placa '+o.placa+')':'')+', feita em '+fmt(x.data)+'. Mesmo rodando pouco, o óleo perde a validade com o tempo e pode prejudicar o motor. Recomendamos fazer a troca o quanto antes. Quer que a gente agende um horário essa semana?'
-   : 'Olá'+(nome?', '+nome:'')+'! Aqui é da '+(cfg.nome||'oficina')+'. Passando para lembrar que pode estar próximo o momento da próxima troca de óleo do seu '+(o.veiculo||'veículo')+(o.placa?' (placa '+o.placa+')':'')+'. A última troca registrada aqui foi em '+fmt(x.data)+(o.km?', com '+o.km+' km':'')+'. Quer que a gente agende um horário para conferir?';
+  var msg;
+  if(x.tipo==='manual')msg='Olá'+(nome?', '+nome:'')+'! Aqui é da '+(cfg.nome||'oficina')+'. Passando para lembrar da manutenção do seu '+(o.veiculo||'veículo')+(o.placa?' (placa '+o.placa+')':'')+': '+x.servico+', prevista para '+fmt(x.vencimento)+(o.km?' ou '+o.km+' km':'')+'. Quer que a gente agende um horário essa semana?';
+  else if(x.etapa==='9')msg='Olá'+(nome?', '+nome:'')+'! Aqui é da '+(cfg.nome||'oficina')+'. Já se passaram 9 meses da última troca de óleo do seu '+(o.veiculo||'veículo')+(o.placa?' (placa '+o.placa+')':'')+', feita em '+fmt(x.data)+'. Mesmo rodando pouco, o óleo perde a validade com o tempo e pode prejudicar o motor. Recomendamos fazer a troca o quanto antes. Quer que a gente agende um horário essa semana?';
+  else msg='Olá'+(nome?', '+nome:'')+'! Aqui é da '+(cfg.nome||'oficina')+'. Passando para lembrar que pode estar próximo o momento da próxima troca de óleo do seu '+(o.veiculo||'veículo')+(o.placa?' (placa '+o.placa+')':'')+'. A última troca registrada aqui foi em '+fmt(x.data)+(o.km?', com '+o.km+' km':'')+'. Quer que a gente agende um horário para conferir?';
   window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(msg),'_blank');
-  marcarAvisoOleo(o.id,'clicou'+x.etapa);
+  gravarAviso(x,'clicou');
  };
- function marcarAvisoOleo(id,campo){
-  if(typeof lerHistorico!=='function'||typeof salvarHistorico!=='function')return;
-  var historico=lerHistorico(),orc=historico.find(function(o){return o&&o.id==id;});
-  if(!orc)return;
-  orc.oleoAviso=orc.oleoAviso||{};
-  if(!orc.oleoAviso[campo])orc.oleoAviso[campo]=Date.now();
-  orc.atualizadoEm=Date.now();
-  salvarHistorico(historico);
-  if(window.usuarioFirebaseId&&window.firebaseDb&&typeof agendarEnvioOrcamentoNuvem==='function')agendarEnvioOrcamentoNuvem(orc,false);
+ function gravarAviso(x,acao){
+  if(x.tipo==='manual'){
+   var cfg=Object.assign({},obterConfig());var arr=(Array.isArray(cfg.avisosManutencao)?cfg.avisosManutencao:[]).slice();
+   var i=arr.findIndex(function(a){return a&&a.id===x.manual.id;});if(i<0)return;
+   arr[i]=Object.assign({},arr[i]);
+   if(acao==='clicou'&&!arr[i].clicouEm)arr[i].clicouEm=Date.now();
+   if(acao==='avisado')arr[i].avisadoEm=Date.now();
+   if(acao==='adiar')arr[i].adiadoAte=Date.now()+30*86400000;
+   cfg.avisosManutencao=arr;
+   if(typeof chaveLS==='function')localStorage.setItem(chaveLS('config_oficina_sistema'),JSON.stringify(cfg));
+   if(typeof salvarConfigNaNuvem==='function')salvarConfigNaNuvem(cfg);
+  }else{
+   if(typeof lerHistorico!=='function'||typeof salvarHistorico!=='function')return;
+   var historico=lerHistorico(),orc=historico.find(function(o){return o&&o.id==x.o.id;});
+   if(!orc)return;
+   orc.oleoAviso=orc.oleoAviso||{};
+   if(acao==='clicou'&&!orc.oleoAviso['clicou'+x.etapa])orc.oleoAviso['clicou'+x.etapa]=Date.now();
+   if(acao==='avisado')orc.oleoAviso['avisado'+x.etapa]=Date.now();
+   if(acao==='adiar')orc.oleoAviso['adiado'+x.etapa]=Date.now()+30*86400000;
+   orc.atualizadoEm=Date.now();
+   salvarHistorico(historico);
+   if(window.usuarioFirebaseId&&window.firebaseDb&&typeof agendarEnvioOrcamentoNuvem==='function')agendarEnvioOrcamentoNuvem(orc,false);
+  }
   abrirLembretesOleo();
  }
  window.confirmarAvisoOleo=function(idx){
   var x=(window._lembretesOleoLista||[])[idx];if(!x)return;
-  marcarAvisoOleo(x.o.id,'avisado'+x.etapa);
+  gravarAviso(x,'avisado');
+ };
+ window.adiarAvisoManutencao=function(idx){
+  var x=(window._lembretesOleoLista||[])[idx];if(!x)return;
+  gravarAviso(x,'adiar');
+ };
+ window.adicionarAvisoManual=function(){
+  var v=function(id){var e=document.getElementById(id);return e?e.value.trim():'';};
+  var cliente=v('avisoManualCliente'),telefone=v('avisoManualTelefone'),data=v('avisoManualData');
+  if(!cliente||!telefone||!data){alert('Preencha cliente, telefone e a data do aviso.');return;}
+  var cfg=Object.assign({},obterConfig());
+  var arr=(Array.isArray(cfg.avisosManutencao)?cfg.avisosManutencao:[]).slice();
+  arr.push({id:'aviso'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),cliente:cliente,telefone:telefone,veiculo:v('avisoManualVeiculo'),placa:v('avisoManualPlaca').toUpperCase(),servico:v('avisoManualServico')||'Manutenção',km:v('avisoManualKm'),data:data,criadoEm:Date.now()});
+  cfg.avisosManutencao=arr;
+  if(typeof chaveLS==='function')localStorage.setItem(chaveLS('config_oficina_sistema'),JSON.stringify(cfg));
+  if(typeof salvarConfigNaNuvem==='function')salvarConfigNaNuvem(cfg);
+  ['avisoManualCliente','avisoManualTelefone','avisoManualVeiculo','avisoManualPlaca','avisoManualServico','avisoManualKm','avisoManualData'].forEach(function(id){var e=document.getElementById(id);if(e)e.value='';});
+  abrirLembretesOleo();
+  alert('Aviso manual guardado. Ele aparece nesta lista quando faltar uma semana para a data.');
  };
  document.addEventListener('DOMContentLoaded',function(){setTimeout(atualizarBadgeLembretesOleo,800);setInterval(atualizarBadgeLembretesOleo,60000);});
 })();
