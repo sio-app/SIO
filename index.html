@@ -13553,7 +13553,7 @@ button.patio-cont.ativo span{font-weight:700}
      var faltamCard=pecasImpeditivasDe(o).length;
      if(st!=='aguardando'||faltamCard>0)html+='<button type="button" class="sio-btn patio-voltar" onclick="patioVoltar('+idx+')">↩ Voltar</button>';
      var rotuloAvancar=AVANCAR[st];
-     if(st==='aguardando_peca'||st==='aguardando'){
+     if(st==='aguardando_peca'||st==='aguardando'||st==='em_servico'){
       var pecasCard=pecasAguardadasDe(o);
       var faltamPecas=pecasCard.filter(function(x){return !x.chegou&&!x.naoImpede;}).length;
       if(faltamPecas>0)rotuloAvancar='Faltam '+faltamPecas+(faltamPecas===1?' peça':' peças');
@@ -13628,6 +13628,13 @@ button.patio-cont.ativo span{font-weight:700}
    var faltando=pecasImpeditivasDe(o);
    if(faltando.length){
     alert('Ainda faltam '+faltando.length+(faltando.length===1?' peça':' peças')+':\n'+faltando.map(function(x){return '• '+x.descricao;}).join('\n')+'\n\nO serviço só pode iniciar quando todas as peças chegarem. Toque na peça quando ela chegar para dar baixa.');
+    return;
+   }
+  }
+  if(novo==='pronto'){
+   var faltandoPronto=pecasImpeditivasDe(o);
+   if(faltandoPronto.length){
+    alert('Ainda faltam '+faltandoPronto.length+(faltandoPronto.length===1?' peça':' peças')+':\n'+faltandoPronto.map(function(x){return '• '+x.descricao;}).join('\n')+'\n\nO carro só pode ser marcado pronto quando a peça chegar ou for marcada como NÃO IMPEDE. Toque na peça para escolher.');
     return;
    }
   }
