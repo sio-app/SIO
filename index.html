@@ -13218,6 +13218,10 @@ button.patio-cont.ativo span{font-weight:700}
    conteudo='<span class="resp-vazio">'+(travado?'Nenhum responsável registrado':'Nenhum selecionado — tocar para escolher')+'</span>';
   }
   if(travado){
+   if(window._patioKanban){
+    if(window._patioRespOrigAberto!==idx)return '<button type="button" class="kanban-resp-toggle" onclick="window._patioRespOrigAberto='+idx+';abrirPatio()">▶ Responsáveis originais'+(lista.length?' ('+lista.length+')':'')+'</button>';
+    return '<button type="button" class="kanban-resp-toggle" onclick="window._patioRespOrigAberto=null;abrirPatio()">▼ Responsáveis originais</button><div class="patio-resp-btn travado">'+conteudo+'</div>';
+   }
    return '<div class="patio-resp"><span>Responsáveis originais:</span><div class="patio-resp-btn travado">'+conteudo+'</div></div>'
     +'<div class="resp-travado-nota">Responsáveis originais travados pelo retrabalho — não podem ser alterados.</div>';
   }
@@ -13387,7 +13391,11 @@ button.patio-cont.ativo span{font-weight:700}
   if(!peca&&o.patioStatus!=='aguardando_peca')return '';
   var pecas=pecasAguardadasDe(o);
   var chegaram=pecas.filter(function(x){return x.chegou;}).length;
-  var html=window._patioKanban?'<div class="patio-peca-info"><b>Peças</b>':'<div class="patio-peca-info"><b>Peças aguardadas</b> — toque numa peça para escolher: <b>Chegou</b>, <b>Não impede</b> (emblema, friso — não trava o reparo) ou <b>Aguardando</b>.'
+  if(window._patioKanban&&window._patioPecasAberto!==idx){
+   var faltamK=pecas.filter(function(x){return !x.chegou&&!x.naoImpede;}).length;
+   return '<button type="button" class="kanban-resp-toggle" onclick="window._patioPecasAberto='+idx+';abrirPatio()">▶ Peças ('+chegaram+'/'+pecas.length+(faltamK?' · faltam '+faltamK:'')+')</button>';
+  }
+  var html=window._patioKanban?'<div class="patio-peca-info"><button type="button" class="kanban-resp-toggle" onclick="window._patioPecasAberto=null;abrirPatio()">▼ Peças</button>':'<div class="patio-peca-info"><b>Peças aguardadas</b> — toque numa peça para escolher: <b>Chegou</b>, <b>Não impede</b> (emblema, friso — não trava o reparo) ou <b>Aguardando</b>.'
    +(peca&&peca.previsao?'<br><b>Previsão de chegada:</b> '+escapeHtml(fmtDataPeca(peca.previsao)):'');
   if(pecas.length){
    html+='<div class="patio-peca-lista">'
