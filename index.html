@@ -2182,6 +2182,16 @@
         .ag-dia.ag-entrada, .ag-dia.ag-ini, .ag-dia.ag-fim { background: var(--btn-azul); color: #fff; }
         .ag-dia.ag-meio { background: #dbeafe; background: color-mix(in srgb, var(--btn-azul) 24%, #fff); color: var(--btn-azul); }
         .ag-dia.ag-sel { outline: 2px solid #f59e0b; outline-offset: 1px; }
+        .ag-dia.ag-quase { background: #fef3c7; color: #92400e; }
+        .ag-dia.ag-cheio { background: #fee2e2; color: #b42318; }
+        .ag-dia.ag-ini.ag-cheio, .ag-dia.ag-fim.ag-cheio { background: #dc2626; color: #fff; }
+        .ag-dia.ag-ini.ag-quase, .ag-dia.ag-fim.ag-quase { background: #f59e0b; color: #fff; }
+        .ag-cap-aviso { margin-top: 10px; padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 600; }
+        .ag-cap-aviso.amarelo { background: #fef3c7; color: #92400e; }
+        .ag-cap-aviso.vermelho { background: #fee2e2; color: #b42318; }
+        .ag-dia-lista { margin-top: 10px; font-size: 13px; color: #334155; }
+        .ag-dia-lista b.titulo { display: block; color: #0f172a; margin-bottom: 4px; }
+        .ag-dia-lista div { padding: 3px 0; border-bottom: 1px solid #eef2f7; }
         .ag-legenda { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 12px; color: #64748b; }
         .ag-legenda i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 5px; vertical-align: -1px; }
         .ag-sel-info { display: flex; gap: 10px; margin-top: 12px; }
@@ -2890,6 +2900,17 @@ body.sio-menu-aberto{overflow:hidden}
         </div>
 
         <div class="sio-card">
+            <div class="sio-card-title">Capacidade da agenda</div>
+            <p style="margin: 0 0 10px 0; font-size: 13px; color: #64748b;">Quantos carros a oficina consegue receber por dia. Na agenda, o dia fica amarelo quando falta 1 vaga e vermelho quando atinge a capacidade — avisa, mas não bloqueia agendar acima. <b>0 = sem limite.</b></p>
+            <div class="form-row">
+                <div class="form-group half">
+                    <label for="cfgCapacidadeAgenda">Entradas por dia:</label>
+                    <input type="number" id="cfgCapacidadeAgenda" min="0" max="99" step="1" inputmode="numeric" placeholder="3">
+                </div>
+            </div>
+        </div>
+
+        <div class="sio-card">
             <div class="sio-card-title">Dias fechados da oficina</div>
             <p style="margin: 0 0 10px 0; font-size: 13px; color: #64748b;">Feriados nacionais já entram automáticos no cálculo de prazo e atraso do Pátio (incluindo Carnaval, Sexta-feira Santa e Corpus Christi). Marque aqui os dias em que a sua oficina fecha além disso: véspera de Natal, feriado da cidade, recesso.</p>
             <div id="listaDiasFechados"></div>
@@ -2995,7 +3016,7 @@ body.sio-menu-aberto{overflow:hidden}
             </div>
             <div id="agSelCalendario"></div>
             <div id="agSelInfo"></div>
-            <p class="ag-dica">Toque primeiro no dia de entrada e depois no dia da previsão de saída.</p>
+            <p class="ag-dica">Toque primeiro no dia de entrada e depois no dia da previsão de saída. <b>E</b> = entradas no dia, <b>S</b> = saídas. Amarelo = falta 1 vaga, vermelho = capacidade atingida (mude em Configurações → Capacidade da agenda).</p>
         </div>
 
         <button type="button" class="sio-btn sio-btn-primary" onclick="agConfirmar()">Confirmar agendamento</button>
@@ -3547,6 +3568,7 @@ body.sio-menu-aberto{overflow:hidden}
         document.getElementById('cfgCnpj').value = cfg.cnpj || '';
         document.getElementById('cfgTelefone').value = cfg.telefone;
         document.getElementById('cfgPerfil').value = (cfg.perfil === 'mecanica' || cfg.perfil === 'seguradora') ? cfg.perfil : 'funilaria';
+        document.getElementById('cfgCapacidadeAgenda').value = (cfg.capacidadeEntradasDia === undefined || cfg.capacidadeEntradasDia === null) ? 3 : cfg.capacidadeEntradasDia;
         document.getElementById('cfgLogoFile').value = '';
         atualizarBotaoExcluirLogo();
         atualizarCartaoSenhaFat();
@@ -3976,6 +3998,8 @@ body.sio-menu-aberto{overflow:hidden}
             novaCfg.colaboradores = normalizarColaboradores(cfgSenha.colaboradores);
             novaCfg.diasFechados = normalizarDiasFechados(cfgSenha.diasFechados);
             novaCfg.avisosManutencao = Array.isArray(cfgSenha.avisosManutencao) ? cfgSenha.avisosManutencao : [];
+            const capEl = document.getElementById('cfgCapacidadeAgenda');
+            novaCfg.capacidadeEntradasDia = capEl ? Math.min(99, Math.max(0, Math.round(Number(capEl.value) || 0))) : 3;
             localStorage.setItem(chaveLS('config_oficina_sistema'), JSON.stringify(novaCfg));
             carregarConfigOficinaNaTela();
             fecharConfigOficina();
@@ -8788,8 +8812,8 @@ QRCode.createBytes = function(buffer, rsBlocks) {
             if (mapa) {
                 const info = mapa[iso];
                 if (info) {
-                    if (info.entradas > 0) badges += '<b class="ag-e">' + info.entradas + 'E</b>';
-                    if (info.saidas > 0) badges += '<b class="ag-s">' + info.saidas + 'S</b>';
+                    if (info.entradas > 0) badges += '<b class="ag-e">E ' + info.entradas + '</b>';
+                    if (info.saidas > 0) badges += '<b class="ag-s">S ' + info.saidas + '</b>';
                 }
             }
             if (badges) badges = '<span class="ag-contagem">' + badges + '</span>';
@@ -8798,11 +8822,32 @@ QRCode.createBytes = function(buffer, rsBlocks) {
         return h + '</div>';
     }
 
-    // Mapa dia -> veículos que entram ou estão na oficina nesse dia
-    function agMapaDias() {
+    // Capacidade de entradas/dia (Configurações; padrão 3, 0 = sem limite)
+    function agCapacidade() {
+        try {
+            const cfg = (typeof obterConfig === 'function') ? obterConfig() : {};
+            if (cfg.capacidadeEntradasDia === undefined || cfg.capacidadeEntradasDia === null) return 3;
+            return Math.min(99, Math.max(0, Math.round(Number(cfg.capacidadeEntradasDia) || 0)));
+        } catch (e) { return 3; }
+    }
+    function agClasseCapacidade(info) {
+        const cap = agCapacidade();
+        if (!cap || !info) return '';
+        if (info.entradas >= cap) return ' ag-cheio';
+        if (info.entradas === cap - 1) return ' ag-quase';
+        return '';
+    }
+
+    // Mapa dia -> veículos que entram ou estão na oficina nesse dia.
+    // excluir: agendamento aberto no modal (não conta ele mesmo).
+    function agMapaDias(excluir) {
         const mapa = {};
         agendaLista.forEach(function(a) {
             if (!a.dataEntrada) return;
+            if (excluir) {
+                if (excluir.id && String(a.id) === String(excluir.id)) return;
+                if (a.tipo === 'orcamento' && ((excluir.orcamentoId && String(a.orcamentoId) === String(excluir.orcamentoId)) || (excluir.numOrcamento && String(a.numOrcamento) === String(excluir.numOrcamento)))) return;
+            }
             const fim = (a.dataSaida && a.dataSaida >= a.dataEntrada) ? a.dataSaida : a.dataEntrada;
             const d = agIsoParaData(a.dataEntrada);
             for (let n = 0; n < 400; n++) {
@@ -8849,6 +8894,7 @@ QRCode.createBytes = function(buffer, rsBlocks) {
             let c = '';
             if (info) c += ' ag-tem';
             if (info && info.entradas > 0) c += ' ag-entrada';
+            c += agClasseCapacidade(info);
             if (iso === hoje) c += ' ag-hoje';
             if (iso === agendaDiaSel) c += ' ag-sel';
             return c;
@@ -8995,20 +9041,44 @@ QRCode.createBytes = function(buffer, rsBlocks) {
     }
     function renderizarSelecaoAgenda() {
         const hoje = agHoje();
+        const mapa = agMapaDias(agendandoAtual);
+        const cap = agCapacidade();
         document.getElementById('agSelTituloMes').textContent = MESES_AGENDA[agSelMes.getMonth()] + ' ' + agSelMes.getFullYear();
         document.getElementById('agSelCalendario').innerHTML = agMontarCalendario(agSelMes, function(iso) {
             let c = '';
             if (agSelEntrada && agSelSaida && iso > agSelEntrada && iso < agSelSaida) c += ' ag-meio';
+            c += agClasseCapacidade(mapa[iso]);
             if (iso === agSelEntrada) c += ' ag-ini';
             if (iso === agSelSaida) c += ' ag-fim';
             if (iso === hoje) c += ' ag-hoje';
             return c;
-        }, 'agSelClicarDia');
+        }, 'agSelClicarDia', mapa);
+        let extra = '';
+        const diaFoco = agSelEntrada || '';
+        if (diaFoco) {
+            const info = mapa[diaFoco] || { entradas: 0, saidas: 0, itens: [] };
+            const doDia = info.itens.filter(function(a) { return a.dataEntrada === diaFoco || a.dataSaida === diaFoco; });
+            extra += '<div class="ag-dia-lista"><b class="titulo">Dia ' + agBR(diaFoco) + ': ' + info.entradas + (info.entradas === 1 ? ' entrada' : ' entradas') + ', ' + info.saidas + (info.saidas === 1 ? ' saída' : ' saídas') + (cap ? ' (capacidade: ' + cap + '/dia)' : '') + '</b>';
+            extra += doDia.length ? doDia.map(function(a) {
+                const rot = (a.dataEntrada === diaFoco && a.dataSaida === diaFoco) ? 'Entrada e saída' : (a.dataEntrada === diaFoco ? 'Entrada' : 'Saída');
+                return '<div>' + rot + ' · <b>' + escapeHtml(a.veiculo || '') + '</b>' + (a.placa ? ' · ' + escapeHtml(a.placa) : '') + ' · ' + escapeHtml(a.cliente || '') + '</div>';
+            }).join('') : '<div>Nenhum outro carro nesse dia.</div>';
+            extra += '</div>';
+            if (cap && info.entradas >= cap) {
+                extra += '<div class="ag-cap-aviso vermelho">Dia ' + agBR(diaFoco) + ' já está com ' + info.entradas + ' entradas (capacidade ' + cap + '). Agendar aqui passa da capacidade da oficina.</div>';
+            } else if (cap && info.entradas === cap - 1) {
+                extra += '<div class="ag-cap-aviso amarelo">Dia ' + agBR(diaFoco) + ' já tem ' + info.entradas + ' entradas — este carro fecha a capacidade de ' + cap + '/dia.</div>';
+            }
+        }
+        if (agSelSaida && agSelSaida !== agSelEntrada) {
+            const infoS = mapa[agSelSaida] || { entradas: 0, saidas: 0 };
+            extra += '<div class="ag-dia-lista"><b class="titulo">Saída ' + agBR(agSelSaida) + ': ' + infoS.entradas + (infoS.entradas === 1 ? ' entrada' : ' entradas') + ', ' + infoS.saidas + (infoS.saidas === 1 ? ' saída' : ' saídas') + ' já agendadas</b></div>';
+        }
         document.getElementById('agSelInfo').innerHTML =
             '<div class="ag-sel-info">' +
             '<div><span>Entrada</span><b>' + (agSelEntrada ? agBR(agSelEntrada) : '—') + '</b></div>' +
             '<div><span>Previsão de saída</span><b>' + (agSelSaida ? agBR(agSelSaida) : '—') + '</b></div>' +
-            '</div>';
+            '</div>' + extra;
     }
 
     function agConfirmar() {
@@ -9024,6 +9094,12 @@ QRCode.createBytes = function(buffer, rsBlocks) {
         }
         if (!agSelEntrada) { alert('Marque no calendário a data de entrada do veículo.'); return; }
         if (!agSelSaida) { alert('Marque no calendário a previsão de saída do veículo.'); return; }
+        const capConf = agCapacidade();
+        if (capConf) {
+            const infoConf = agMapaDias(a)[agSelEntrada];
+            const jaTem = infoConf ? infoConf.entradas : 0;
+            if (jaTem >= capConf && !confirm('O dia ' + agBR(agSelEntrada) + ' já está com ' + jaTem + ' entradas, acima/no limite da capacidade de ' + capConf + ' por dia.\n\nAgendar mesmo assim?')) return;
+        }
         if (!window.salvarAgendamentoNuvem) { alert('Agenda indisponível no momento.'); return; }
         const agora = Date.now();
         const reg = {
@@ -15923,5 +15999,66 @@ button.patio-cont.ativo span{font-weight:700}
         </div>
     </div>
 </div>
+<script>
+/* Botão voltar do Android fecha a janela aberta (Igor, 2026-12-30).
+   Observador genérico: qualquer modal (classe .modal, id modal* ou
+   role=dialog) e o menu lateral entram numa pilha; cada janela aberta
+   empurra um estado no histórico. Voltar fecha só a de cima (clicando no
+   fechar dela, preservando limpezas/confirmações); fechar no X consome o
+   estado sem armadilha de voltar duas vezes. Sem janela, voltar sai normal.
+   Troca menu->modal no mesmo toque mantém a profundidade (sem corrida). */
+(function(){
+ var pilha=[],profHist=0,ignorarPop=0,agendado=false,fechandoPorVoltar=null;
+ function candidatos(){
+  var lista=Array.prototype.slice.call(document.querySelectorAll('.modal,[id^="modal"],[role="dialog"]'));
+  var menu=document.getElementById('sioMenuLateral');if(menu)lista.push(menu);
+  return lista;
+ }
+ function aberta(el){
+  if(!el||!document.body.contains(el))return false;
+  if(el.id==='sioMenuLateral')return el.classList.contains('aberto');
+  var d=window.getComputedStyle(el).display;
+  return d!=='none'&&d!=='';
+ }
+ function sincronizar(){
+  agendado=false;
+  var abertas=candidatos().filter(aberta);
+  // Mantém ordem de abertura; novas entram no topo, fechadas saem.
+  pilha=pilha.filter(function(el){return abertas.indexOf(el)>=0;});
+  abertas.forEach(function(el){if(pilha.indexOf(el)<0)pilha.push(el);});
+  if(fechandoPorVoltar&&pilha.indexOf(fechandoPorVoltar)>=0){
+   // Fechar foi cancelado (confirmação): restaura o estado consumido.
+   try{history.pushState({sioJanela:profHist+1},'');profHist++;}catch(e){}
+   fechandoPorVoltar=null;return;
+  }
+  fechandoPorVoltar=null;
+  while(profHist<pilha.length){try{history.pushState({sioJanela:profHist+1},'');}catch(e){break;}profHist++;}
+  while(profHist>pilha.length){ignorarPop++;profHist--;try{history.back();}catch(e){ignorarPop--;break;}}
+ }
+ function agendar(){if(agendado)return;agendado=true;setTimeout(sincronizar,0);}
+ function fecharTopo(){
+  var el=pilha[pilha.length-1];if(!el)return;
+  fechandoPorVoltar=el;
+  if(el.id==='sioMenuLateral'&&typeof fecharMenuLateralSio==='function'){fecharMenuLateralSio();}
+  else{
+   var btn=el.querySelector('.modal-head .close,.close,[aria-label="Fechar"],button[onclick*="fechar"],button[onclick*="Fechar"]');
+   if(btn)btn.click();else el.style.display='none';
+  }
+  agendar();
+ }
+ window.addEventListener('popstate',function(){
+  if(ignorarPop>0){ignorarPop--;return;}
+  if(profHist>0)profHist--;
+  if(pilha.length>profHist)fecharTopo();
+ });
+ new MutationObserver(function(muts){
+  for(var i=0;i<muts.length;i++){var t=muts[i].target;
+   if(t&&(t.id==='sioMenuLateral'||(t.classList&&t.classList.contains('modal'))||/^modal/.test(t.id||'')||t.getAttribute&&t.getAttribute('role')==='dialog')){agendar();return;}
+   if(muts[i].type==='childList'){for(var j=0;j<muts[i].addedNodes.length;j++){var n=muts[i].addedNodes[j];if(n&&/^modal/.test(n.id||'')){agendar();return;}}}}
+ }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class']});
+ agendar();
+ window._voltarTeste={pilha:function(){return pilha.map(function(e){return e.id;});},prof:function(){return profHist;}};
+})();
+</script>
 </body>
 </html>
