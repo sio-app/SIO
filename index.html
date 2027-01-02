@@ -12995,6 +12995,16 @@ button.patio-cont.ativo span{font-weight:700}
   #listaPatio .patio-vazio, #listaRecebimento .patio-vazio, #listaAprovacoes .patio-vazio,
   #listaRecebimento .receb-titulo, #listaRecebimento .receb-dia { grid-column: 1 / -1; }
   .patio-contadores { max-width: 640px; }
+  /* ---- Pátio kanban no computador (02/01/2027, aprovado) ---- */
+  #modalPatio .patio-card { max-width: none; }
+  #listaPatio.kanban { display: grid; grid-template-columns: repeat(4, minmax(260px, 1fr)); gap: 14px; align-items: start; }
+  .kanban-col { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 18px; padding: 12px; min-height: 320px; }
+  .kanban-col.arrastando-sobre { outline: 2px dashed #2563EB; outline-offset: -6px; background: #eff6ff; }
+  .kanban-titulo { font-weight: 800; color: #0f172a; margin: 2px 4px 12px; display: flex; align-items: center; gap: 8px; }
+  .kanban-ponto { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .kanban-col .patio-item { margin-top: 0; margin-bottom: 12px; cursor: grab; }
+  .kanban-vazio { color: #94a3b8; font-size: 14px; text-align: center; padding: 28px 8px; }
+  #listaPatio.kanban .patio-pendencias { grid-column: 1 / -1; }
 
   /* ---- Agendamento: calendário e lista do dia lado a lado ---- */
   #modalAgendaVeiculos .modal-content { display: grid; grid-template-columns: 1.15fr .85fr; gap: 0 18px; align-items: start; }
@@ -13534,10 +13544,10 @@ button.patio-cont.ativo span{font-weight:700}
   }else if(!exibidos.length){
    el.innerHTML='<div class="patio-vazio">Nenhum carro em “'+(filtro==='atrasados'?'Atrasados':ROTULO[filtro])+'” agora.<br>Toque em Todos para ver todos os carros do pátio.</div>';
   }else{
-   el.innerHTML=exibidos.map(function(o,idx){
+   var cardsPatio=exibidos.map(function(o,idx){
     var st=o.patioStatus;
     var retAtivo=retrabalhoAtivo(o);
-    var html='<div class="patio-item '+st+(retAtivo?' retrabalho':'')+'">'
+    var html='<div class="patio-item '+st+(retAtivo?' retrabalho':'')+'" draggable="true" ondragstart="patioArrastar(event,'+idx+')">'
      +'<div class="patio-linha"><span class="patio-veiculo">'+escapeHtml((o.veiculo||'Veículo')+(o.placa?' · '+o.placa:''))+'</span><span class="patio-status '+st+'">'+ROTULO[st]+'</span></div>'
      +(retAtivo?'<span class="patio-retrabalho-selo">RETRABALHO</span>':'')
      +pecasPendentesDe(o).map(function(x){return '<span class="patio-pendente-selo">Peça pendente: '+escapeHtml(x.descricao)+'</span>';}).join('')
@@ -13567,8 +13577,19 @@ button.patio-cont.ativo span{font-weight:700}
     html+='<div class="patio-whats-row">';
     if(st==='pronto')html+='<button type="button" class="patio-whats" onclick="patioAvisarWhatsApp('+idx+')">Avisar no WhatsApp</button>';
     html+='<button type="button" class="patio-tirar" onclick="patioTirarDoPatio('+idx+')">Excluir do pátio</button></div>';
-    return html+'</div>';
-   }).join('');
+    return {st:st,html:html+'</div>'};
+   });
+   if(window.innerWidth>=1024&&(filtro==='todos'||filtro==='atrasados')){
+    var colunas=[['aguardando','Aguardando','#d97706'],['aguardando_peca','Aguardando peça','#9333ea'],['em_servico','Em serviço','#2563EB'],['pronto','Pronto','#16a34a']];
+    el.className='kanban';
+    el.innerHTML=colunas.map(function(col){
+     var daColuna=cardsPatio.filter(function(c){return c.st===col[0];});
+     return '<div class="kanban-col" ondragover="event.preventDefault();this.classList.add(\'arrastando-sobre\')" ondragleave="this.classList.remove(\'arrastando-sobre\')" ondrop="patioSoltar(event,\''+col[0]+'\')"><div class="kanban-titulo"><span class="kanban-ponto" style="background:'+col[2]+'"></span>'+col[1]+' · '+daColuna.length+'</div>'+(daColuna.length?daColuna.map(function(c){return c.html;}).join(''):'<div class="kanban-vazio">Nenhum carro aqui</div>')+'</div>';
+    }).join('');
+   }else{
+    el.className='';
+    el.innerHTML=cardsPatio.map(function(c){return c.html;}).join('');
+   }
   }
   el.innerHTML+=htmlPendenciasEntregues();
   window._patioLista=exibidos;
@@ -13620,6 +13641,27 @@ button.patio-cont.ativo span{font-weight:700}
   o.patioAtualizadoEm=Date.now();
   window._patioRespAberto=null;window._patioRespRetAberto=null;
   salvar(o);abrirPatio();
+ };
+ window.patioArrastar=function(ev,idx){ev.dataTransfer.setData('text/plain',String(idx));ev.dataTransfer.effectAllowed='move';};
+ window.patioSoltar=function(ev,destino){
+  ev.preventDefault();
+  var idx=Number(ev.dataTransfer.getData('text/plain'));
+  var o=pegar(idx);if(!o||o.patioStatus===destino){abrirPatio();return;}
+  if(destino==='aguardando_peca'){patioAbrirPeca(idx);return;}
+  if((destino==='em_servico'||destino==='pronto')&&pecasImpeditivasDe(o).length){
+   var falt=pecasImpeditivasDe(o);
+   alert('Ainda faltam '+falt.length+(falt.length===1?' peça':' peças')+':\n'+falt.map(function(x){return '• '+x.descricao;}).join('\n')+'\n\nSó avança quando a peça chegar ou for marcada como NÃO IMPEDE.');
+   abrirPatio();return;
+  }
+  if(destino==='aguardando'){
+   if(o.patioStatus==='aguardando_peca'){patioVoltar(idx);return;}
+   o.patioStatus='aguardando';o.patioAtualizadoEm=Date.now();salvar(o);abrirPatio();return;
+  }
+  // Avanço usa o mesmo caminho dos botões (confirmações e travas).
+  var ordem=['aguardando','aguardando_peca','em_servico','pronto'];
+  if(ordem.indexOf(destino)===ordem.indexOf(o.patioStatus)+1||(o.patioStatus==='aguardando'&&destino==='em_servico')){patioAvancar(idx);return;}
+  alert('Arraste uma etapa por vez: aguardando → em serviço → pronto.');
+  abrirPatio();
  };
  window.patioAvancar=function(idx){
   var o=pegar(idx);if(!o)return;
