@@ -12997,14 +12997,27 @@ button.patio-cont.ativo span{font-weight:700}
   .patio-contadores { max-width: 640px; }
   /* ---- Pátio kanban no computador (02/01/2027, aprovado) ---- */
   #modalPatio .patio-card { max-width: none; }
-  #listaPatio.kanban { display: grid; grid-template-columns: repeat(4, minmax(260px, 1fr)); gap: 14px; align-items: start; }
-  .kanban-col { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 18px; padding: 12px; min-height: 320px; }
+  #listaPatio.kanban { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: start; }
+  .kanban-col { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 18px; padding: 8px; min-height: 320px; min-width: 0; }
+  .kanban-col .patio-item { padding: 12px 10px 10px 14px; }
+  .kanban-col .patio-veiculo { font-size: 15px; overflow-wrap: break-word; }
+  .kanban-col .patio-status { font-size: 11px; white-space: nowrap; }
+  .kanban-col .patio-peca-item { gap: 6px; padding: 8px; font-size: 13px; }
+  .kanban-col .patio-peca-item .nome { overflow-wrap: normal; word-break: normal; min-width: 92px; }
+  .kanban-col .patio-peca-item { flex-wrap: wrap; }
+  .kanban-col .patio-peca-item .estado { font-size: 11px; }
+  .kanban-col .patio-acoes .sio-btn { min-width: 0; padding-left: 8px; padding-right: 8px; }
   .kanban-col.arrastando-sobre { outline: 2px dashed #2563EB; outline-offset: -6px; background: #eff6ff; }
   .kanban-titulo { font-weight: 800; color: #0f172a; margin: 2px 4px 12px; display: flex; align-items: center; gap: 8px; }
   .kanban-ponto { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
   .kanban-col .patio-item { margin-top: 0; margin-bottom: 12px; cursor: grab; }
   .kanban-vazio { color: #94a3b8; font-size: 14px; text-align: center; padding: 28px 8px; }
   #listaPatio.kanban .patio-pendencias { grid-column: 1 / -1; }
+  .kanban-resp-toggle { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 6px 2px; font: inherit; font-size: 13px; font-weight: 700; color: #2563EB; cursor: pointer; }
+  .kanban-col .patio-peca-info { font-size: 13px; padding: 8px; }
+  .kanban-col .patio-peca-lista { gap: 6px; }
+  .kanban-col .patio-dados { font-size: 12px; }
+  .kanban-col .resp-chip { font-size: 11px; padding: 3px 8px; }
 
   /* ---- Agendamento: calendário e lista do dia lado a lado ---- */
   #modalAgendaVeiculos .modal-content { display: grid; grid-template-columns: 1.15fr .85fr; gap: 0 18px; align-items: start; }
@@ -13208,6 +13221,9 @@ button.patio-cont.ativo span{font-weight:700}
    return '<div class="patio-resp"><span>Responsáveis originais:</span><div class="patio-resp-btn travado">'+conteudo+'</div></div>'
     +'<div class="resp-travado-nota">Responsáveis originais travados pelo retrabalho — não podem ser alterados.</div>';
   }
+  if(window._patioKanban&&window._patioRespAberto!==idx){
+   return '<button type="button" class="kanban-resp-toggle" onclick="patioAbrirResponsaveis('+idx+')">▶ Responsáveis'+(lista.length?' ('+lista.length+')':'')+'</button>';
+  }
   var html='<div class="patio-resp"><span>Responsáveis:</span><button type="button" class="patio-resp-btn" onclick="patioAbrirResponsaveis('+idx+')">'+conteudo+'</button></div>';
   if(window._patioRespAberto===idx){
    var colabs=window._patioColaboradores||[];
@@ -13257,6 +13273,9 @@ button.patio-cont.ativo span{font-weight:700}
   var conteudo=lista.length
    ? lista.map(function(r){return '<span class="resp-chip">'+escapeHtml(r.nome+(r.funcao?' — '+r.funcao:''))+'</span>';}).join('')
    : '<span class="resp-vazio">Nenhum selecionado — tocar para escolher quem fará o retrabalho</span>';
+  if(window._patioKanban&&window._patioRespRetAberto!==idx){
+   return '<button type="button" class="kanban-resp-toggle" onclick="patioAbrirResponsaveisRetrabalho('+idx+')">▶ Responsáveis retrabalho'+(lista.length?' ('+lista.length+')':'')+'</button>';
+  }
   var html='<div class="patio-resp"><span>Responsáveis pelo retrabalho:</span><button type="button" class="patio-resp-btn" onclick="patioAbrirResponsaveisRetrabalho('+idx+')">'+conteudo+'</button></div>';
   if(window._patioRespRetAberto===idx){
    var colabs=window._patioColaboradores||[];
@@ -13368,7 +13387,7 @@ button.patio-cont.ativo span{font-weight:700}
   if(!peca&&o.patioStatus!=='aguardando_peca')return '';
   var pecas=pecasAguardadasDe(o);
   var chegaram=pecas.filter(function(x){return x.chegou;}).length;
-  var html='<div class="patio-peca-info"><b>Peças aguardadas</b> — toque numa peça para escolher: <b>Chegou</b>, <b>Não impede</b> (emblema, friso — não trava o reparo) ou <b>Aguardando</b>.'
+  var html=window._patioKanban?'<div class="patio-peca-info"><b>Peças</b>':'<div class="patio-peca-info"><b>Peças aguardadas</b> — toque numa peça para escolher: <b>Chegou</b>, <b>Não impede</b> (emblema, friso — não trava o reparo) ou <b>Aguardando</b>.'
    +(peca&&peca.previsao?'<br><b>Previsão de chegada:</b> '+escapeHtml(fmtDataPeca(peca.previsao)):'');
   if(pecas.length){
    html+='<div class="patio-peca-lista">'
@@ -13537,6 +13556,7 @@ button.patio-cont.ativo span{font-weight:700}
    +contBtn('em_servico','Em serviço',cont.em_servico)
    +contBtn('pronto','Pronto',cont.pronto)+'</div>'
    +((totalAtrasados>0||filtro==='atrasados')?'<button type="button" class="patio-atrasados-btn'+(filtro==='atrasados'?' ativo':'')+'" onclick="patioFiltrar(\''+(filtro==='atrasados'?'todos':'atrasados')+'\')">⚠ Atrasados · '+totalAtrasados+(filtro==='atrasados'?' (toque para ver todos)':'')+'</button>':'');
+  window._patioKanban=(window.innerWidth>=1024&&(filtro==='todos'||filtro==='atrasados'));
   var exibidos=(filtro==='todos')?lista:(filtro==='atrasados'?lista.filter(function(o){return atrasoUteisDe(o)>0;}):lista.filter(function(o){return o.patioStatus===filtro;}));
   var el=document.getElementById('listaPatio');
   if(!lista.length){
@@ -13579,7 +13599,7 @@ button.patio-cont.ativo span{font-weight:700}
     html+='<button type="button" class="patio-tirar" onclick="patioTirarDoPatio('+idx+')">Excluir do pátio</button></div>';
     return {st:st,html:html+'</div>'};
    });
-   if(window.innerWidth>=1024&&(filtro==='todos'||filtro==='atrasados')){
+   if(window._patioKanban){
     var colunas=[['aguardando','Aguardando','#d97706'],['aguardando_peca','Aguardando peça','#9333ea'],['em_servico','Em serviço','#2563EB'],['pronto','Pronto','#16a34a']];
     el.className='kanban';
     el.innerHTML=colunas.map(function(col){
